@@ -84,10 +84,10 @@ export default class Usage extends View {
           .when(p != null, (el) => el.child(div().absolute().top(-3).h(11).w(2).rounded(1).bg(t.foreground)
             .left(`${Math.min(99, p.gone * 100)}%`))))
         .child(div().w(34).flex_none().text_right().text_color(color).child(`${Math.round(used)}%`))
-        // When it resets, as plainly as the %: a ↻ and the time left, in the foreground color.
-        .child(h_flex().id(id).w(78).flex_none().gap(4).justify_end().items_center()
+        // When it resets, as plainly as the %: "resets" and the time left, in the foreground color.
+        .child(h_flex().id(id).w(92).flex_none().gap(4).justify_end().items_baseline()
           .when(w.resetsAt != null && !over, (el) => el.tooltip(`Resets ${when(w.resetsAt)}`))
-          .when(Boolean(resets), (el) => el.child(div().text_color(t.muted).child("↻")))
+          .when(Boolean(resets) && !over, (el) => el.child(div().text_size(10.5).text_color(t.dim).child("resets")))
           .child(div().font_medium().text_color(t.foreground).child(resets)));
       // When it runs out before it resets: a line under the bar.
       return out == null ? row : v_flex().child(row)

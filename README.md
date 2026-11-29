@@ -106,7 +106,7 @@ squeeze the first one. Neither is needed for the mods to work.
 
 The Subscriptions panel: one card per account, grouped by provider
 (screenshot at the top). Each limit window, read by the `limits` status bar,
-shows how full it is, the time until it resets (↻; hover for the day and
+shows how full it is, the time until it resets (hover for the day and
 hour), and a tick where an even pace would be by now: a bar past its tick is
 going too fast. When a window of a day or more would run out before it resets
 at the pace so far, a line under it says **out in** and when, in orange (red
