@@ -196,6 +196,16 @@
               }
             },
             {
+              "id": "awake",
+              "type": "block",
+              "content": {
+                "mod": "shepherdr-awake"
+              },
+              "size": {
+                "px": 84
+              }
+            },
+            {
               "id": "auto-width",
               "type": "block",
               "content": {
