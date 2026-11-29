@@ -128,7 +128,7 @@ export default class Usage extends View {
     const sections = PROVIDERS.map(section).filter(Boolean);
     return v_flex().id("usage").size_full().when(Boolean(this.demo), (el) => el.w(400).h(1040)).min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground)
       .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
-        .child(div().font_semibold().text_size(13).child("Subscriptions")))
+        .child(div().font_semibold().text_size(13).child("Usage")))
       .child(v_flex().id("usage-list").flex_1().min_h(0).overflow_y_scroll().p(10).gap(14)
         .children(sections)
         .when(!sections.length, (el) => el.child(div().p(4).text_size(12).text_color(t.dim)

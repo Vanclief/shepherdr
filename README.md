@@ -11,7 +11,7 @@ notifications that say which conversation finished.
 
 | Mod | Where | What it does |
 | --- | --- | --- |
-| [`shepherdr-usage`](#shepherdr-usage) | side panel | Subscriptions: every Claude, Antigravity and Codex account with each limit window (how full, how fast it's going, when it resets or runs out). Tells you which account has room and which will run out early. |
+| [`shepherdr-usage`](#shepherdr-usage) | side panel | Every Claude, Antigravity and Codex account with each limit window (how full, how fast it's going, when it resets or runs out). Tells you which account has room and which will run out early. |
 | [`shepherdr-prs`](#shepherdr-prs) | side panel | The open pull requests of the repo the focused pane is in: checks, review state, your branch's PR first. Click one to open it. |
 | [`shepherdr-tabs`](#shepherdr-tabs) | tab bar | Herdr's tab bar with **PRs** and **Usage** buttons next to Files and Changes. |
 | [`shepherdr-limits`](#shepherdr-limits) | status bar | Plan limits for Claude Code, Antigravity and Codex: bars that turn yellow, orange and red, and the time until each window resets. With several accounts, click the provider to pick which one it shows. |
@@ -106,7 +106,7 @@ squeeze the first one. Neither is needed for the mods to work.
 
 ### shepherdr-usage
 
-The Subscriptions panel: one card per account, grouped by provider
+The Usage panel: one card per account, grouped by provider
 (screenshot at the top). Each limit window, read by the `shepherdr-limits` status bar,
 shows how full it is, the time until it resets (hover for the day and
 hour), and a tick where an even pace would be by now: a bar past its tick is
