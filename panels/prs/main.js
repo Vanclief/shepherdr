@@ -3,7 +3,7 @@
 // comes first. Click one to open it in the browser.
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, Scrollbar } from "gpui-base";
-import { spaces, panes, focused, exec, theme, shared, setShared, checking } from "herdr";
+import { spaces, panes, focused, exec, theme, checking } from "herdr";
 
 const FIELDS = "number,title,author,headRefName,isDraft,reviewDecision,statusCheckRollup,url,updatedAt";
 
@@ -37,9 +37,6 @@ export default class Prs extends View {
     this.note = null;
     this.loading = false;
     if (checking()) return;
-    // The tab bar closes the side panel on a space switch unless its child is listed here.
-    const panels = shared("workspace.panels") ?? [];
-    if (Array.isArray(panels) && !panels.includes("prs")) setShared("workspace.panels", [...panels, "prs"]);
     cx.timer.every(60000, (cx) => this.load(cx));
   }
 
