@@ -2,9 +2,9 @@ import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { exec, readTextFile, home, appHome, theme, checking, props, shared, setShared, openOverlay, closeOverlay, focused, panes } from "herdr";
 
-// Plan limits for Claude Code, Codex and Antigravity, one gauge per quota pool.
-// A pool's gauge shows its tightest window (the one that runs out first); the
-// tooltip lists every window with its reset time and how old the reading is.
+// Plan limits for Claude Code, Codex and Antigravity, one gauge per limit window
+// (5h, 7d, a model's own 7d), each with the time until it resets; the tooltip
+// names the window and says how old the reading is.
 // - Claude: Claude Code's own get_usage answer (claude-usage.sh), so per-model
 //   weekly buckets such as Fable come out separately. No prompt, no tokens.
 // - Codex: the newest `rate_limits` event in ~/.codex/sessions rollout logs.
@@ -118,27 +118,29 @@ function windowTip(w, now) {
   return `${w.period} window ${Math.round(usedNow(w, now))}%${reset == null ? "" : reset === "reset" ? ", reset since" : `, resets in ${reset}`}`;
 }
 
-// One gauge per pool: its fullest window, the time until that window resets,
-// and a tooltip with every window. `id` keeps element ids unique per row.
+// One gauge per window (an account's 5h and 7d, a model's own 7d): the time
+// until it resets, how full it is, and a tooltip naming it. `id` keeps element
+// ids unique per row.
 function gauges(t, provider, id) {
   const now = Date.now() / 1000;
-  return provider.pools.map((pool, i) => {
-    const windows = pool.windows.filter((w) => typeof w?.used === "number");
-    if (!windows.length) return null;
-    const tight = windows.reduce((a, b) => (usedNow(b, now) > usedNow(a, now) ? b : a));
-    const used = usedNow(tight, now);
-    const color = tone(t, used);
-    const title = `${provider.name} ${pool.name}`;
-    const tip = [`${title}: ${windows.map((w) => windowTip(w, now)).join(" · ")}`, provider.at ? `as of ${duration(now - provider.at)} ago` : null]
-      .filter(Boolean).join(" — ");
-    const label = [pool.name, resetsIn(tight, now) ?? tight.period].filter(Boolean).join(" ");
-    return h_flex().id(`${id}-${i}`).gap(5).items_center().tooltip(tip)
-      .child(div().text_color(t.dim).child(label))
-      .child(div().w(26).h(4).rounded(2).bg(t.border)
-        .child(div().w(Math.max(1, Math.min(26, (26 * used) / 100))).h(4).rounded(2).bg(color)))
-      .child(div().text_color(color).child(`${Math.round(used)}%`));
-  }).filter(Boolean);
+  const age = provider.at ? ` — as of ${duration(now - provider.at)} ago` : "";
+  return provider.pools.flatMap((pool, i) => pool.windows
+    .filter((w) => typeof w?.used === "number")
+    .map((w, j) => {
+      const used = usedNow(w, now);
+      const color = tone(t, used);
+      const tip = `${[provider.name, pool.name].filter(Boolean).join(" ")}: ${windowTip(w, now)}${age}`;
+      const label = [pool.name, resetsIn(w, now) ?? w.period].filter(Boolean).join(" ");
+      return h_flex().id(`${id}-${i}-${j}`).gap(5).items_center().tooltip(tip)
+        .child(div().text_color(t.dim).child(label))
+        .child(div().w(26).h(4).rounded(2).bg(t.border)
+          .child(div().w(Math.max(1, Math.min(26, (26 * used) / 100))).h(4).rounded(2).bg(color)))
+        .child(div().text_color(color).child(`${Math.round(used)}%`));
+    }));
 }
+
+// How many gauges a reading draws, to size the account menu.
+const windowCount = (provider) => provider.pools.reduce((n, p) => n + p.windows.filter((w) => typeof w?.used === "number").length, 0);
 
 const planLabel = (plan) => (plan ? plan[0].toUpperCase() + plan.slice(1) : null);
 
@@ -289,7 +291,8 @@ export default class Limits extends View {
         .hover((el) => el.bg(t.hover))
         .tooltip(`${provider.name}: ${keys.length} accounts`)
         .on_click(() => openOverlay({
-          mod: "limits", kind: "popup", width: 340, height: 40 + accounts.length * 52,
+          mod: "limits", kind: "popup", height: 40 + accounts.length * 52,
+          width: Math.max(340, 60 + 150 * Math.max(...accounts.map((a) => windowCount(a.provider)))),
           props: { menu: { kind, current: key, accounts } },
         }))
         .child(name(provider))
