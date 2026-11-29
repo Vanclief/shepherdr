@@ -176,16 +176,6 @@
           "type": "row",
           "children": [
             {
-              "id": "awake",
-              "type": "block",
-              "content": {
-                "mod": "shepherdr-awake"
-              },
-              "size": {
-                "px": 72
-              }
-            },
-            {
               "id": "status",
               "type": "block",
               "content": {

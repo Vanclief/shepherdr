@@ -15,8 +15,7 @@ notifications that say which conversation finished.
 | [`shepherdr-prs`](#shepherdr-prs) | side panel | The open pull requests of the repo the focused pane is in: checks, review state, your branch's PR first. Click one to open it. |
 | [`shepherdr-tabs`](#shepherdr-tabs) | tab bar | Herdr's tab bar with **PRs** and **Usage** buttons next to Files and Changes. |
 | [`shepherdr-limits`](#shepherdr-limits) | status bar | Plan limits for Claude Code, Antigravity and Codex: bars that turn yellow, orange and red, and the time until each window resets. With several accounts, click the provider to pick which one it shows. |
-| `shepherdr-status` | status bar | The machine the shown space is on, with its CPU, RAM and GPU use (macOS or Linux, nothing to install there), the branch, and how many agents need you. |
-| [`shepherdr-awake`](#shepherdr-awake) | status bar | Keeps this computer awake: always, while an agent is working, or never. A cup in the status bar; click it to pick. |
+| [`shepherdr-status`](#shepherdr-status) | status bar | The machine the shown space is on, with its CPU, RAM and GPU use (macOS or Linux, nothing to install there), a cup that keeps this computer awake, the branch, and how many agents need you. |
 | [`shepherdr-toast`](#shepherdr-toast) | notifications | Notifications that lead with the conversation's title, then the machine and space, then the agent. |
 | `shepherdr-agents` | sidebar | Herdr's Agents panel, in grouped or priority views. |
 | `shepherdr-chrome` | sidebar | Herdr's sidebar header, saying Shepherdr. |
@@ -65,14 +64,13 @@ live; if it rejects one, it says why in `shepherdr.error`. Take what you want:
   `workspace-status`) with this row:
   ```json
   { "id": "status-row", "type": "row", "size": { "px": 28 }, "resizable": false, "children": [
-    { "id": "awake", "type": "block", "size": { "px": 72 }, "content": { "mod": "shepherdr-awake" } },
     { "id": "status", "type": "block", "size": { "weight": 2 }, "content": { "mod": "shepherdr-status" } },
     { "id": "limits", "type": "block", "size": { "weight": 3 }, "content": { "mod": "shepherdr-limits" } },
     { "id": "auto-width", "type": "block", "size": { "px": 1 }, "content": { "mod": "shepherdr-auto-width" } }
   ] }
   ```
   `shepherdr-auto-width` draws nothing; it only needs to be somewhere in the layout. Leave
-  it or `shepherdr-awake` out if you don't want it.
+  it out if you don't want it.
 - **Pane bar with Claude's model, effort, context and account:** in the
   `main` block's `pane.header`, set `content` to `{ "mod": "shepherdr-pane" }`, and
   `"position": "bottom"` to put it under the pane. It needs one line in your
@@ -177,9 +175,9 @@ where `$input` is the JSON Claude Code gave the script on stdin. It writes
 shows its line after Claude Code's next reply there. Panes on other machines
 show the bar without it.
 
-### shepherdr-awake
+### shepherdr-status
 
-Click the cup at the start of the status bar to pick **On** (stay awake),
+Click the cup after the gauges to pick **On** (stay awake),
 **Agent** (stay awake while an agent on this computer is working) or **Off**
 (sleep as usual). The cup turns yellow while it keeps the computer awake. It
 holds a 90-second lock (`caffeinate -i` on macOS, `systemd-inhibit` on Linux)
