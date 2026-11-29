@@ -2,7 +2,7 @@ import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { exec, theme, checking } from "herdr";
 
-// CPU, GPU and RAM use of this Mac, with the same bars as the limits mod.
+// CPU, RAM and GPU use of this Mac, with the same bars as the limits mod.
 // - CPU: busy share of all cores over one second (`top`).
 // - GPU: the graphics driver's own "Device Utilization %" (`ioreg`), no sudo.
 // - RAM: what Activity Monitor calls Memory Used (app + wired + compressed).
@@ -66,8 +66,8 @@ export default class System extends View {
     const swapMb = s ? parseFloat(s.swap) || 0 : 0; // sysctl reports megabytes, e.g. "7699.69M"
     const gauges = s ? [
       gauge("CPU", s.cpu, `CPU ${Math.round(s.cpu)}% busy across all cores`),
-      gauge("GPU", s.gpu, `GPU ${s.gpu}% busy`),
       gauge("RAM", ram, `RAM ${gb(s.used)} of ${gb(s.total)} GB used${swapMb > 0 ? `, ${(swapMb / 1024).toFixed(1)} GB swapped out` : ""}`),
+      gauge("GPU", s.gpu, `GPU ${s.gpu}% busy`),
     ].filter(Boolean) : [];
 
     return h_flex().id("root").size_full().pl(4).pr(14).gap(14).items_center().justify_end()

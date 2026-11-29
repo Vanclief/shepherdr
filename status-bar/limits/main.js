@@ -35,8 +35,8 @@ const CLAUDE_ACCOUNTS_SCRIPT = `for h in "$HOME"/.claude-*; do [ -f "$h/.claude.
 // "~/.claude-oz" -> "oz"; the default home ("" for Claude) -> "main".
 const accountName = (dir) => (dir ? dir.replace(/^.*\/\.[a-z]+-/, "") : "main");
 
-const AGY_POOLS = { gemini: "Gemini", "3p": "3P", "gemini-argon-wtu": "Argon" };
-const AGY_POOL_TIPS = { "3P": "third-party models" };
+const AGY_POOLS = { gemini: "Gemini", "gemini-argon-wtu": "Argon" };
+const AGY_HIDDEN = new Set(["3p"]); // third-party models, which I don't use
 
 const isoSeconds = (s) => (s ? Date.parse(s) / 1000 : null);
 
@@ -83,9 +83,10 @@ function parseAgy(text) {
     const cut = key.lastIndexOf("-");
     if (cut < 0 || !b || typeof b.remaining_fraction !== "number") continue;
     const pool = key.slice(0, cut), period = key.slice(cut + 1);
+    if (AGY_HIDDEN.has(pool)) continue;
     const name = AGY_POOLS[pool] ?? pool;
     const resetsAt = b.reset_in_seconds > 0 ? data.at + b.reset_in_seconds : null;
-    if (!pools.has(name)) pools.set(name, { name, tip: AGY_POOL_TIPS[name], windows: [] });
+    if (!pools.has(name)) pools.set(name, { name, windows: [] });
     pools.get(name).windows.push({ period: period === "weekly" ? "7d" : period, used: (1 - b.remaining_fraction) * 100, resetsAt });
   }
   const order = Object.values(AGY_POOLS);
@@ -113,7 +114,7 @@ function gauges(t, provider, id) {
     const tight = windows.reduce((a, b) => (usedNow(b, now) > usedNow(a, now) ? b : a));
     const used = usedNow(tight, now);
     const color = tone(t, used);
-    const title = [provider.name, pool.name, pool.tip && `(${pool.tip})`].filter(Boolean).join(" ");
+    const title = `${provider.name} ${pool.name}`;
     const tip = [`${title}: ${windows.map((w) => windowTip(w, now)).join(" · ")}`, provider.at ? `as of ${duration(now - provider.at)} ago` : null]
       .filter(Boolean).join(" — ");
     const label = [pool.name, resetsIn(tight, now) ?? tight.period].filter(Boolean).join(" ");
@@ -223,7 +224,7 @@ export default class Limits extends View {
     };
 
     const agy = this.providers.agy;
-    const groups = [accountGroup("claude"), accountGroup("codex"), agy && group(agy, name(agy), "agy")].filter(Boolean);
+    const groups = [accountGroup("codex"), agy && group(agy, name(agy), "agy"), accountGroup("claude")].filter(Boolean);
     return h_flex().id("root").size_full().px(14).gap(18).items_center().justify_end()
       .bg(t.chrome).border_t(1).border_color(t.border).text_size(11.8)
       .when(groups.length === 0, (el) => el.child(div().text_color(t.dim).child("no limits yet")))
