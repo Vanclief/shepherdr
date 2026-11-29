@@ -26,6 +26,11 @@ function duration(seconds) {
   const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
   return d > 0 ? `${d}d ${h}h` : h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
+// "Tue 14:05": the day and time a window resets.
+function when(seconds) {
+  const d = new Date(seconds * 1000);
+  return `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()]} ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
 // A window's length from its name ("5h", "7d"), in seconds.
 function length(period) {
   const m = /^(\d+)([hd])$/.exec(period ?? "");
@@ -72,16 +77,21 @@ export default class Usage extends View {
       const p = over ? null : pace(w, now);
       const out = p?.out ?? null, outColor = out != null && out < 86400 ? "#f05252" : "#f2903d";
       const resets = w.resetsAt == null ? "" : over ? "reset" : duration(w.resetsAt - now);
-      return h_flex().h(18).gap(8).items_center().text_size(11.5)
+      const row = h_flex().h(18).gap(8).items_center().text_size(11.5)
         .child(div().w(68).flex_none().truncate().text_color(t.muted).child(label))
         .child(div().flex_1().h(5).relative().rounded(3).bg(t.border)
           .child(div().h_full().rounded(3).bg(color).w(`${Math.max(1, Math.min(100, used))}%`))
           .when(p != null, (el) => el.child(div().absolute().top(-3).h(11).w(2).rounded(1).bg(t.foreground)
             .left(`${Math.min(99, p.gone * 100)}%`))))
         .child(div().w(34).flex_none().text_right().text_color(color).child(`${Math.round(used)}%`))
-        .child(div().id(id).w(78).flex_none().text_right().text_color(out != null ? outColor : t.dim)
-          .when(out != null, (el) => el.tooltip(`At this pace it runs out in ${duration(out)}; it resets in ${resets}`))
-          .child(out != null ? `out in ${duration(out)}` : resets));
+        // When it resets, as plainly as the %: a ↻ and the time left, in the foreground color.
+        .child(h_flex().id(id).w(78).flex_none().gap(4).justify_end().items_center()
+          .when(w.resetsAt != null && !over, (el) => el.tooltip(`Resets ${when(w.resetsAt)}`))
+          .when(Boolean(resets), (el) => el.child(div().text_color(t.muted).child("↻")))
+          .child(div().font_medium().text_color(t.foreground).child(resets)));
+      // When it runs out before it resets: a line under the bar.
+      return out == null ? row : v_flex().child(row)
+        .child(div().pl(76).text_size(11).text_color(outColor).child(`out in ${duration(out)} at this pace`));
     };
     const limits = (reading, key) => (reading?.pools ?? []).flatMap((pool, i) => pool.windows
       .filter((w) => typeof w?.used === "number")
