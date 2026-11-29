@@ -21,7 +21,7 @@ notifications that say which conversation finished.
 | `shepherdr-chrome` | sidebar | Herdr's sidebar header, saying Shepherdr. |
 | `shepherdr-spaces` | sidebar | Herdr's Spaces list with the machine names in blue. |
 | [`shepherdr-claude-account`](#shepherdr-claude-account) | popup | Moves the focused Claude Code conversation to another account (when one runs out), back into the same conversation. |
-| [`shepherdr-pane`](#shepherdr-pane) | panes | Herdr's pane bar with the Claude Code conversation's model, effort, context left and account. Can sit at the bottom of the pane. |
+| [`shepherdr-pane`](#shepherdr-pane) | panes | Herdr's pane bar with the branch (and which repo, in a worktree) and the Claude Code conversation's model, effort, context left and account. Can sit at the bottom of the pane. |
 | `shepherdr-auto-width` | panes | Keeps each terminal about 1000px wide and widens the tab before a split. |
 | [`shepherdr-prefix`](#optional-tmux--vim-keys) | keys | Optional: tmux-style `ctrl-s` prefix with vim-style moves. |
 
@@ -156,8 +156,11 @@ Claude pane.
 
 ### shepherdr-pane
 
-The pane bar, with Claude Code's model, effort (green for low up to red for
-max), context left and account on the right. The % is the window left, as
+The pane bar, with the branch the pane is on, and Claude Code's model, effort
+(green for low up to red for max), context left and account on the right. In a
+git worktree the branch is purple and the folder gives way to the repo it's a
+worktree of, so you can tell which agent works where without a space per
+worktree. The % is the window left, as
 Claude Code shows it. Its color is how well the model still reads that much:
 models read long contexts worse well before their window is full (see RULER,
 NoLiMa and Chroma's "Context Rot"), so it turns yellow at 100k tokens, orange
