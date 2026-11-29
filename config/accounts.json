@@ -1,13 +1,13 @@
 {
   "claude": {
-    "main": { "name": "Personal", "color": "blue" },
-    "emma": { "name": "Emma", "color": "purple" },
-    "oz": { "name": "OZ", "color": "blue" }
+    "main": { "name": "Personal", "color": "green" },
+    "emma": { "name": "Emma", "color": "#7C2DD1" },
+    "oz": { "name": "OZ", "color": "#4E5EE4" }
   },
   "codex": {
-    "main": { "name": "Personal", "color": "blue" }
+    "main": { "name": "Personal", "color": "green" }
   },
   "agy": {
-    "main": { "name": "Personal", "color": "blue" }
+    "main": { "name": "Personal", "color": "green" }
   }
 }

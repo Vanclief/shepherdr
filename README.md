@@ -11,7 +11,7 @@ notifications that say which conversation finished.
 
 | Mod | Where | What it does |
 | --- | --- | --- |
-| [`usage`](#usage) | side panel | Subscriptions: every Claude, Antigravity and Codex account with each limit window (how full, how fast it's going, when it resets or runs out) and its share of the provider's use, with the last 14 days as bars. Tells you which account has room, which will run out early and which ones you really use. |
+| [`usage`](#usage) | side panel | Subscriptions: every Claude, Antigravity and Codex account with each limit window (how full, how fast it's going, when it resets or runs out) and its share of the provider's use in the last 7 days. Tells you which account has room, which will run out early and which ones you really use. |
 | [`prs`](#prs) | side panel | The open pull requests of the repo the focused pane is in: checks, review state, your branch's PR first. Click one to open it. |
 | [`my-tabs`](#my-tabs) | tab bar | Herdr's tab bar with **PRs** and **Usage** buttons next to Files and Changes. |
 | [`limits`](#limits) | status bar | Plan limits for Claude Code, Antigravity and Codex: bars that turn yellow, orange and red, and the time until each window resets. With several accounts, click the provider to pick which one it shows. |
@@ -113,10 +113,10 @@ before it resets at the pace so far, it says **out in** and when, in orange
 the window has gone by, and five-hour windows only get the tick: before that
 the pace is noise.
 
-The % at the top right is the account's share of that provider's use in the
-last 7 days, and the bars are its last 14 days. Both count input (with cache writes) and output tokens, not cache
-reads: those are most of the tokens and only grow with how long a
-conversation gets. The account the status bar shows is marked **in bar**.
+**7d use** at the top right is the account's share of that provider's use in
+the last 7 days: input (with cache writes) and output tokens, not cache reads,
+which are most of the tokens and only grow with how long a conversation gets.
+The account the status bar shows has a border in its own color.
 
 Tokens come from the logs on this computer, read by `usage.py`: Claude Code's
 `~/.claude*/projects`, Codex's `~/.codex*/sessions`, Antigravity's

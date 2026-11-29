@@ -111,24 +111,25 @@ export default class Usage extends View {
       .filter((w) => typeof w?.used === "number")
       .map((w, j) => limit([pool.name, w.period].filter(Boolean).join(" "), w, `limit-${key}-${i}-${j}`)));
 
-    const card = (tint, key, reading, use, share, shown, kind) => {
+    const card = (tint, key, reading, use, share, shown, kind, provider) => {
       const account = look(t, this.accounts, kind, accountName(key));
-      const days = use.daily.map(work), top = Math.max(1, ...days);
       const rows = limits(reading, `${kind}-${key}`);
-      return v_flex().px(12).py(10).gap(7).rounded(9).border_1().border_color(shown ? `${tint}88` : t.border)
+      // The account the bottom bar shows has a border in its own color.
+      const color = account.color ?? tint;
+      return v_flex().px(12).py(10).gap(7).rounded(9).border_1().border_color(shown ? color : t.border)
+        .when(shown, (el) => el.bg(`${color}12`))
         .child(h_flex().items_center().gap(7)
           .when(Boolean(account.color), (el) => el.child(div().size(8).rounded(4).bg(account.color)))
           .child(div().text_size(13).font_semibold().text_color(t.foreground).child(account.name))
           .when(Boolean(planName(reading?.plan)), (el) => el.child(div().text_size(11).text_color(t.dim).child(planName(reading.plan))))
-          .when(shown, (el) => el.child(div().px(6).h(16).flex().items_center().rounded(8).bg(`${tint}26`).text_size(10).text_color(tint).child("in bar")))
           .child(div().flex_1())
-          .when(share != null, (el) => el.child(div().text_size(15).font_semibold().text_color(share ? t.foreground : t.dim).child(`${share}%`))))
+          // Its share of the provider's use in the last 7 days.
+          .when(share != null, (el) => el.child(h_flex().id(`share-${kind}-${key}`).gap(5).items_baseline()
+            .tooltip(`${share}% of the tokens you used with ${provider} in the last 7 days (input and output, not cache reads)`)
+            .child(div().text_size(11).text_color(t.dim).child("7d use"))
+            .child(div().text_size(15).font_semibold().text_color(share ? t.foreground : t.dim).child(`${share}%`)))))
         .child(v_flex().gap(3).children(rows)
-          .when(!rows.length, (el) => el.child(div().text_size(11.5).text_color(t.dim).child("No limits read yet"))))
-        // The last 14 days, oldest first; today is the last bar.
-        .child(h_flex().h(22).gap(2).items_end()
-          .children(days.map((n, i) => div().flex_1().rounded(1).bg(i === days.length - 1 ? tint : `${tint}66`)
-            .h(n ? Math.max(2, Math.round((n / top) * 22)) : 1))));
+          .when(!rows.length, (el) => el.child(div().text_size(11.5).text_color(t.dim).child("No limits read yet"))));
     };
 
     const section = ([tool, name, tintName, kind]) => {
@@ -146,7 +147,7 @@ export default class Usage extends View {
         .children(keys.map((k) => {
           const use = used[k] ?? EMPTY;
           const share = keys.length > 1 && total ? Math.round((work(use[period]) / total) * 100) : null;
-          return card(tint, k, read[k], use, share, keys.length > 1 && k === shownKey, kind);
+          return card(tint, k, read[k], use, share, keys.length > 1 && k === shownKey, kind, name);
         }));
     };
 
