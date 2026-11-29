@@ -18,6 +18,7 @@ notifications that say which conversation finished.
 | `status` | status bar | The machine the shown space is on, with its CPU, RAM and GPU use (macOS or Linux, nothing to install there), the branch, and how many agents need you. |
 | [`my-toast`](#my-toast) | notifications | Notifications that lead with the conversation's title, then the machine and space, then the agent. |
 | `my-agents` | sidebar | Herdr's Agents panel, in grouped or priority views. |
+| `my-spaces` | sidebar | Herdr's Spaces list with the machine names in yellow. |
 | [`claude-account`](#claude-account) | popup | Moves the focused Claude Code conversation to another account (when one runs out), back into the same conversation. |
 | [`my-pane`](#my-pane) | panes | Herdr's pane bar with the Claude Code conversation's model, effort, context left and account. Can sit at the bottom of the pane. |
 | `auto-width` | panes | Keeps each terminal about 1000px wide and widens the tab before a split. |
@@ -75,6 +76,7 @@ live; if it rejects one, it says why in `my-layout.error`. Take what you want:
   Claude Code status line ([below](#my-pane)).
 - **Notifications:** add `"toast": "my-toast"` at the layout's root.
 - **Agents panel:** set the `agents` block's content to `{ "mod": "my-agents" }`.
+- **Spaces list:** set the `spaces` block's content to `{ "mod": "my-spaces" }`.
 
 Usage reads the limits the status bar publishes, so add `limits` too if you
 add `usage`.
@@ -180,7 +182,7 @@ show the bar without it.
 <img src="docs/toast.png" alt="A notification" width="320">
 
 Herdr's agent notifications say "Claude finished" over "space / tab". This one
-leads with the conversation's title (in the color of its dot), then the machine (blue) and space, then
+leads with the conversation's title (in the color of its dot), then the machine (yellow) and space, then
 the agent. Other notifications look as before.
 
 ### claude-account
