@@ -224,7 +224,7 @@ export default class Limits extends View {
     };
 
     const agy = this.providers.agy;
-    const groups = [accountGroup("codex"), agy && group(agy, name(agy), "agy"), accountGroup("claude")].filter(Boolean);
+    const groups = [accountGroup("claude"), agy && group(agy, name(agy), "agy"), accountGroup("codex")].filter(Boolean);
     return h_flex().id("root").size_full().px(14).gap(18).items_center().justify_end()
       .bg(t.chrome).border_t(1).border_color(t.border).text_size(11.8)
       .when(groups.length === 0, (el) => el.child(div().text_color(t.dim).child("no limits yet")))
