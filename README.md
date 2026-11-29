@@ -1,8 +1,8 @@
 # shepherdr
 
 Mods for the [Herdr](https://herdr.dev) desktop app, for running many coding
-agents (Claude Code, Codex, Antigravity) at once: see their plan limits, how
-much each account is really used, the PRs of the repo you're in, and
+agents (Claude Code, Codex, Antigravity) at once: see their plan limits and
+which account will run out first, the PRs of the repo you're in, and
 notifications that say which conversation finished.
 
 ![Herdr with the Usage panel, the PRs and Usage buttons, and plan limits in the status bar](docs/screenshot.jpg)
@@ -11,7 +11,7 @@ notifications that say which conversation finished.
 
 | Mod | Where | What it does |
 | --- | --- | --- |
-| [`usage`](#usage) | side panel | Subscriptions: every Claude, Antigravity and Codex account with each limit window (how full, how fast it's going, when it resets or runs out) and its share of the provider's use in the last 7 days. Tells you which account has room, which will run out early and which ones you really use. |
+| [`usage`](#usage) | side panel | Subscriptions: every Claude, Antigravity and Codex account with each limit window (how full, how fast it's going, when it resets or runs out). Tells you which account has room and which will run out early. |
 | [`prs`](#prs) | side panel | The open pull requests of the repo the focused pane is in: checks, review state, your branch's PR first. Click one to open it. |
 | [`my-tabs`](#my-tabs) | tab bar | Herdr's tab bar with **PRs** and **Usage** buttons next to Files and Changes. |
 | [`limits`](#limits) | status bar | Plan limits for Claude Code, Antigravity and Codex: bars that turn yellow, orange and red, and the time until each window resets. With several accounts, click the provider to pick which one it shows. |
@@ -27,7 +27,7 @@ notifications that say which conversation finished.
 ## Install
 
 Needs Herdr, and for some mods: [`gh`](https://cli.github.com) (logged in)
-for `prs`, `python3` for `usage`, `jq` for Antigravity limits.
+for `prs`, `jq` for Antigravity limits.
 [`watchman`](https://facebook.github.io/watchman/) is optional and gives
 hot reload while you edit the mods.
 
@@ -113,19 +113,7 @@ before it resets at the pace so far, it says **out in** and when, in orange
 the window has gone by, and five-hour windows only get the tick: before that
 the pace is noise.
 
-**7d use** at the top right is the account's share of that provider's use in
-the last 7 days: input (with cache writes) and output tokens, not cache reads,
-which are most of the tokens and only grow with how long a conversation gets.
 The account the status bar shows has a border in its own color.
-
-Tokens come from the logs on this computer, read by `usage.py`: Claude Code's
-`~/.claude*/projects`, Codex's `~/.codex*/sessions`, Antigravity's
-`~/.gemini/antigravity-cli/brain`. The first run takes about half a minute;
-after that it only reads files that changed. Claude accounts usually share
-one conversations folder, so a reply counts for the account whose prompt
-history holds its conversation; headless `claude -p` runs leave none and count
-for the default account. Use on other computers counts in an account's limits
-but not in its share.
 
 ### prs
 
@@ -226,8 +214,7 @@ Accounts go by their folder's name: `main` for `~/.claude`, `work` for
 `~/.claude-work`; `codex` works the same way, and Antigravity's one account is
 `"agy": { "main": … }`. A color is `red`, `green`,
 `yellow`, `blue`, `purple` or `cyan` from your theme, or `#rrggbb`. Without the
-file, accounts keep their folder names. Changes show within a minute (five for
-the Usage panel, or press its ↻).
+file, accounts keep their folder names. Changes show within a minute.
 
 ## Editing
 

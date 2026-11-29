@@ -1,18 +1,12 @@
 // Every subscription (account) of Claude Code, Antigravity and Codex on one
 // panel: its plan limits (the readings the limits bar publishes as shared
-// "limits.readings") with how fast each one is going, and its share of the
-// provider's use (usage.py, from the logs on this computer), so you can see
-// which account has room left, which will run out early, and which you use.
+// "limits.readings") with how fast each one is going, so you can see which
+// account has room left and which will run out early.
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { exec, appHome, readTextFile, theme, checking, shared, props } from "herdr";
+import { appHome, readTextFile, theme, checking, shared, props } from "herdr";
 
 const PROVIDERS = [["claude", "Claude", "ansi3", "claude"], ["antigravity", "Antigravity", "accent", "agy"], ["codex", "Codex", "ansi6", "codex"]];
-const EMPTY = { today: [0, 0, 0], week: [0, 0, 0], month: [0, 0, 0], all: [0, 0, 0], daily: Array(14).fill([0, 0, 0]) };
-
-// Input (with cache writes) and output: the work done. Cache reads are left out;
-// they are most of the tokens and only grow with how long a conversation gets.
-const work = (row) => row[0] + row[2];
 const accountName = (dir) => (dir ? dir.replace(/^.*\/\.[a-z]+-/, "") : "main");
 // Names and colors given to accounts, in accounts.json in Herdr's folder:
 // { "claude": { "main": { "name": "Personal", "color": "blue" } } }, keyed by the
@@ -51,33 +45,17 @@ function pace(w, now) {
 
 export default class Usage extends View {
   init(_props, cx) {
-    this.usage = null;
-    this.note = null;
-    this.loading = false;
-    // props().demo = { usage, readings }: made-up data for screenshots.
+    // props().demo = { readings }: made-up data for screenshots.
     this.demo = props()?.demo ?? null;
-    if (this.demo) this.usage = this.demo.usage;
     if (checking() || this.demo) return;
     this.load(cx);
-    cx.timer.every(5 * 60_000, (cx) => this.load(cx));
+    cx.timer.every(60_000, (cx) => this.load(cx));
   }
 
   load(cx) {
-    if (this.loading) return;
-    this.loading = true;
     cx.spawn(async (cx) => {
-      try {
-        this.accounts = await readAccounts();
-        const r = await exec(`${appHome()}/mods/usage/usage.py`, [], { timeout: 300_000 });
-        if (r.code !== 0) throw new Error(r.stderr.trim().split("\n").pop() || "usage.py failed");
-        this.usage = JSON.parse(r.stdout);
-        this.note = null;
-      } catch (e) {
-        this.note = String(e.message ?? e);
-      } finally {
-        this.loading = false;
-        cx.notify();
-      }
+      this.accounts = await readAccounts();
+      cx.notify();
     });
   }
 
@@ -85,8 +63,6 @@ export default class Usage extends View {
     const t = theme();
     const readings = this.demo?.readings ?? shared("limits.readings") ?? {};
     const now = Date.now() / 1000;
-    // Shares cover the last 7 days, like the weekly limits.
-    const period = "week";
 
     // One line per limit window: what it is, how full, a tick where an even pace
     // would be, and when it resets, or "out in" when it runs out first at this pace.
@@ -111,7 +87,7 @@ export default class Usage extends View {
       .filter((w) => typeof w?.used === "number")
       .map((w, j) => limit([pool.name, w.period].filter(Boolean).join(" "), w, `limit-${key}-${i}-${j}`)));
 
-    const card = (tint, key, reading, use, share, shown, kind, provider) => {
+    const card = (tint, key, reading, shown, kind) => {
       const account = look(t, this.accounts, kind, accountName(key));
       const rows = limits(reading, `${kind}-${key}`);
       // The account the bottom bar shows has a border in its own color.
@@ -121,46 +97,31 @@ export default class Usage extends View {
         .child(h_flex().items_center().gap(7)
           .when(Boolean(account.color), (el) => el.child(div().size(8).rounded(4).bg(account.color)))
           .child(div().text_size(13).font_semibold().text_color(t.foreground).child(account.name))
-          .when(Boolean(planName(reading?.plan)), (el) => el.child(div().text_size(11).text_color(t.dim).child(planName(reading.plan))))
-          .child(div().flex_1())
-          // Its share of the provider's use in the last 7 days.
-          .when(share != null, (el) => el.child(h_flex().id(`share-${kind}-${key}`).gap(5).items_baseline()
-            .tooltip(`${share}% of the tokens you used with ${provider} in the last 7 days (input and output, not cache reads)`)
-            .child(div().text_size(11).text_color(t.dim).child("7d use"))
-            .child(div().text_size(15).font_semibold().text_color(share ? t.foreground : t.dim).child(`${share}%`)))))
+          .when(Boolean(planName(reading?.plan)), (el) => el.child(div().text_size(11).text_color(t.dim).child(planName(reading.plan)))))
         .child(v_flex().gap(3).children(rows)
           .when(!rows.length, (el) => el.child(div().text_size(11.5).text_color(t.dim).child("No limits read yet"))));
     };
 
     const section = ([tool, name, tintName, kind]) => {
       const tint = t[tintName] ?? t.accent;
-      const used = this.usage?.[tool] ?? {};
       const read = kind === "agy" ? (readings.agy ? { "": readings.agy } : {}) : readings[kind] ?? {};
-      const keys = [...new Set([...Object.keys(read), ...Object.keys(used)])].sort();
+      const keys = Object.keys(read).sort();
       if (!keys.length) return null;
-      const total = keys.reduce((n, k) => n + work((used[k] ?? EMPTY)[period]), 0);
       const shownKey = keys.includes(shared(`limits.account.${kind}`) ?? "") ? shared(`limits.account.${kind}`) ?? "" : keys[0];
       return v_flex().gap(6)
         .child(h_flex().px(2).gap(7).items_center()
           .child(div().size(8).rounded(4).bg(tint))
           .child(div().flex_1().text_size(12).font_semibold().text_color(t.muted).child(name)))
-        .children(keys.map((k) => {
-          const use = used[k] ?? EMPTY;
-          const share = keys.length > 1 && total ? Math.round((work(use[period]) / total) * 100) : null;
-          return card(tint, k, read[k], use, share, keys.length > 1 && k === shownKey, kind, name);
-        }));
+        .children(keys.map((k) => card(tint, k, read[k], keys.length > 1 && k === shownKey, kind)));
     };
 
+    const sections = PROVIDERS.map(section).filter(Boolean);
     return v_flex().id("usage").size_full().when(Boolean(this.demo), (el) => el.w(400).h(1040)).min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground)
       .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
-        .child(div().font_semibold().text_size(13).child("Subscriptions"))
-        .child(div().flex_1())
-        .child(div().id("usage-refresh").size(22).flex_none().flex().items_center().justify_center().rounded(5).cursor_pointer()
-          .text_size(13).text_color(this.loading ? t.working : t.muted).hover((s) => s.bg(t.hover))
-          .on_click((_e, cx) => { this.load(cx); cx.notify(); }).child("↻")))
+        .child(div().font_semibold().text_size(13).child("Subscriptions")))
       .child(v_flex().id("usage-list").flex_1().min_h(0).overflow_y_scroll().p(10).gap(14)
-        .children(PROVIDERS.map(section).filter(Boolean))
-        .when(!this.usage, (el) => el.child(div().p(4).text_size(12).text_color(t.dim)
-          .child(this.note ?? "Reading the logs… the first time takes about half a minute"))));
+        .children(sections)
+        .when(!sections.length, (el) => el.child(div().p(4).text_size(12).text_color(t.dim)
+          .child("No limits read yet: the limits status bar reads them"))));
   }
 }
