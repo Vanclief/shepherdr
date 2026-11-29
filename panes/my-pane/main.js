@@ -42,17 +42,18 @@ const GREEN = "#4ec27a", YELLOW = "#e8c547", ORANGE = "#f2903d", RED = "#f05252"
 // More effort, redder.
 const EFFORT = { low: GREEN, medium: YELLOW, high: ORANGE, xhigh: "#f26a45", max: RED };
 
-// How used the context is, by tokens rather than by share of the window: models
-// read long contexts worse well before their window is full (RULER, NoLiMa,
-// Chroma's "Context Rot"). Most hold up to about 100k tokens, slip after it and
-// are clearly worse past 200k, so the steps are 100k, 150k and 200k, wherever
-// the window ends. A small window also steps at half, three quarters and 90%.
-const STEPS = [100_000, 150_000, 200_000];
-function contextTone(tokens, window) {
-  const share = window ? tokens / window : 0;
-  const level = Math.max(STEPS.filter((n) => tokens >= n).length, [0.5, 0.75, 0.9].filter((n) => share >= n).length);
-  return [GREEN, YELLOW, ORANGE, RED][level];
+// Context left, from 100% down to 0%, out of the context a model reads well
+// rather than its whole window: models read long contexts worse well before the
+// window is full (RULER, NoLiMa, Chroma's "Context Rot"). Most hold up to about
+// 100k tokens and are clearly worse past 200k, so 0% is 200k tokens, or the
+// window if it is smaller. Then green above half, yellow, orange under a
+// quarter, red under a tenth.
+const GOOD = 200_000;
+function contextLeft(tokens, window) {
+  const budget = Math.min(GOOD, window || GOOD);
+  return Math.max(0, Math.round(100 * (1 - tokens / budget)));
 }
+const leftTone = (left) => (left > 50 ? GREEN : left > 25 ? YELLOW : left > 10 ? ORANGE : RED);
 const fmt = (n) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
 
 export default class Pane extends View {
@@ -98,13 +99,14 @@ export default class Pane extends View {
       .child(svg(`mods/my-pane/${icon}.svg`).size(14));
   }
 
-  // Model, effort, the context used (a bar that fills up to 200k tokens, where it
-  // turns red, and the tokens and share of the window), then the account.
+  // Model, effort, the context left (a bar that empties, the % and the tokens
+  // used), then the account.
   info(t) {
     const c = this.claude;
     if (!c) return null;
     const tokens = typeof c.tokens === "number" ? c.tokens : null;
-    const color = tokens == null ? null : contextTone(tokens, c.window);
+    const left = tokens == null ? null : contextLeft(tokens, c.window);
+    const color = left == null ? null : leftTone(left);
     const tint = t.ansi3 ?? t.accent;
     return h_flex().flex_none().gap(10).items_center()
       .when(Boolean(c.model), (el) => el.child(div().text_color(t.foreground).child(c.model)))
@@ -112,9 +114,9 @@ export default class Pane extends View {
         .bg(`${EFFORT[c.effort] ?? t.dim}26`).text_size(11).text_color(EFFORT[c.effort] ?? t.dim).child(c.effort)))
       .when(tokens != null, (el) => el.child(h_flex().gap(6).items_center()
         .child(div().w(44).h(5).rounded(3).bg(t.border)
-          .child(div().h_full().rounded(3).bg(color).w(`${Math.max(4, Math.min(100, (tokens / STEPS[2]) * 100))}%`)))
-        .child(div().text_color(color).child(fmt(tokens)))
-        .when(Boolean(c.window), (el) => el.child(div().text_color(t.dim).child(`${Math.round((tokens / c.window) * 100)}% of ${fmt(c.window)}`)))))
+          .child(div().h_full().rounded(3).bg(color).w(`${Math.max(4, left)}%`)))
+        .child(div().text_color(color).child(`${left}%`))
+        .child(div().text_color(t.dim).child(`context · ${fmt(tokens)}`))))
       .child(div().px(7).h(18).flex().items_center().rounded(9).bg(`${tint}26`).text_size(11).text_color(tint)
         .child(accountName(c.account)));
   }

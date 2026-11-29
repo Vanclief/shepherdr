@@ -152,10 +152,11 @@ copy, it doesn't get Herdr's later changes to the tab bar.
 ### my-pane
 
 The pane bar, with Claude Code's model, effort (green for low up to red for
-max), context used and account on the right. The context turns yellow at 100k
-tokens, orange at 150k and red at 200k, whatever the window: models read long
-contexts worse well before their window is full (see RULER, NoLiMa and Chroma's
-"Context Rot"). A small window also turns at half, three quarters and 90%. Claude Code
+max), context left and account on the right. Context left counts down from
+100% to 0% over the context models read well rather than the whole window:
+models read long contexts worse well before their window is full (see RULER,
+NoLiMa and Chroma's "Context Rot"), so 0% is 200k tokens, or the window if it
+is smaller. It turns yellow under 50%, orange under 25% and red under 10%. Claude Code
 only tells its status line command these, so that command has to pass them on.
 In the script your `statusLine` runs, add:
 
