@@ -1,5 +1,5 @@
 // Herdr's toast, except an agent's notification leads with its conversation's
-// title, then the machine and space, then "<Agent> finished".
+// title, then the machine and space, then "<Agent> finished", each quieter.
 
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -18,7 +18,7 @@ function agentToast(p) {
   const conversation = (title && title !== a.program?.name ? title : null) ?? a.pane_name ?? (named ? a.tab_name : null);
   if (!conversation) return p;
   const machine = spaces().find((s) => s.id === a.space)?.machine ?? "This computer";
-  return { ...p, title: conversation, body: `${machine} · ${a.space_name}`, agent: p.title };
+  return { ...p, title: conversation, body: null, machine, space: a.space_name, agent: p.title };
 }
 
 const DOT = { error: "blocked", warning: "working", success: "done", info: "accent" };
@@ -52,9 +52,15 @@ export default class Toast extends View {
         v_flex()
           .flex_1()
           .overflow_hidden()
-          .child(text(login ? `${login[1]} needs a login: run` : p.title ?? "").font_semibold().text_size(13).text_color(t.foreground))
+          .gap(1)
+          .child(text(login ? `${login[1]} needs a login: run` : p.title ?? "").font_semibold().text_size(p.machine ? 14 : 13).text_color(t.foreground))
           .when(!login && Boolean(p.body), (el) => el.child(text(p.body).text_size(12).text_color(t.muted)))
-          .when(Boolean(p.agent), (el) => el.child(text(p.agent).text_size(12).text_color(t[DOT[p.level] ?? "accent"])))
+          // An agent's toast, most important first: conversation, machine, space, agent.
+          .when(Boolean(p.machine), (el) => el.child(h_flex().gap(5).text_size(12)
+            .child(div().flex_none().font_medium().text_color(t.foreground).child(p.machine))
+            .child(div().flex_none().text_color(t.dim).child("·"))
+            .child(div().min_w(0).truncate().text_color(t.muted).child(p.space))))
+          .when(Boolean(p.agent), (el) => el.child(text(p.agent).text_size(11).text_color(t.muted)))
           .when(Boolean(login), (el) => el.child(h_flex().gap(8).items_center()
             .child(div().flex_1().min_w(0).truncate().tooltip(command).text_size(12).text_color(t.muted).child(command))
             .child(div().id("toast-login-copy").flex_none().px(6).py(3).rounded(4).bg(t.raised)
