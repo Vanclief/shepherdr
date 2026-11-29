@@ -8,6 +8,7 @@ My mods for the [Herdr](https://herdr.dev) desktop app, grouped by where they li
 | `status-bar/` | `system` | CPU, RAM and GPU use of this Mac, in the same bars |
 | `status-bar/` | `status` | Herdr's status bar (machine, branch, agents) without the commands hint |
 | `sidebar/` | `my-agents` | The Agents panel, in grouped or priority views |
+| `overlays/` | `my-toast` | Notifications, naming an agent's unnamed tab by its title (as the tab bar does) instead of its number. Set `"toast": "my-toast"` at the layout's root |
 | `keys/` | `prefix` | tmux-style prefix: `ctrl-s`, then a key |
 | `panes/` | `auto-width` | Keeps each terminal about 1000px wide and widens the tab before `cmd-d` splits it |
 
