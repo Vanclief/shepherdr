@@ -56,7 +56,7 @@ const readJson = async (path) => {
 export default class ClaudeAccount extends View {
   init(_props, cx) {
     this.terminal = focused()?.terminal ?? null;
-    this.overlay = props().overlay;
+    this.overlay = props()?.overlay;
     this.accounts = null; // [{ dir, email }]
     this.claude = null; // { pid, argv, dir, sessionId, working }
     this.note = null;
