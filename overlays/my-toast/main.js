@@ -1,6 +1,6 @@
 // Herdr's toast, except an agent's notification leads with its conversation's
-// title, then the machine and space, then "<Agent> finished"; the title in the theme's yellow,
-// the machine in the accent color.
+// title, then the machine and space, then "<Agent> finished"; the title in its level's color,
+// like the dot; the machine in the accent color.
 
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -28,6 +28,7 @@ export default class Toast extends View {
   render(cx) {
     const t = theme();
     const raw = props() ?? {};
+    const tone = t[DOT[raw.level] ?? "accent"];
     const p = raw.body ? agentToast(raw) : raw;
     const login = /^([a-z0-9][a-z0-9_.-]{0,31}) needs login; run hc machine login \1$/.exec(p.body ?? "");
     const command = login ? `hc machine login ${login[1]}` : null;
@@ -48,13 +49,13 @@ export default class Toast extends View {
         if (p.action?.name) run(p.action.name, p.action.args ?? {});
         closeOverlay(p.overlay);
       })
-      .child(p.icon ? image(p.icon).w(18).h(18).flex_none() : div().size(8).rounded(4).flex_none().bg(t[DOT[p.level] ?? "accent"]))
+      .child(p.icon ? image(p.icon).w(18).h(18).flex_none() : div().size(8).rounded(4).flex_none().bg(tone))
       .child(
         v_flex()
           .flex_1()
           .overflow_hidden()
           .gap(1)
-          .child(text(login ? `${login[1]} needs a login: run` : p.title ?? "").font_semibold().text_size(p.machine ? 14 : 13).text_color(t.ansi3 ?? t.foreground))
+          .child(text(login ? `${login[1]} needs a login: run` : p.title ?? "").font_semibold().text_size(p.machine ? 14 : 13).text_color(tone))
           .when(!login && Boolean(p.body), (el) => el.child(text(p.body).text_size(12).text_color(t.muted)))
           // An agent's toast, most important first: conversation, machine, space, agent.
           .when(Boolean(p.machine), (el) => el.child(h_flex().gap(5).text_size(12)
