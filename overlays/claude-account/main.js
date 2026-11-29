@@ -13,6 +13,9 @@ const accountName = (dir) => (dir ? dir.replace(/^.*\/\.claude-/, "") : "main");
 const folder = (dir) => dir || `${home()}/.claude`;
 // The default account keeps its settings beside the folder, in ~/.claude.json.
 const settingsFile = (dir) => (dir ? `${dir}/.claude.json` : `${home()}/.claude.json`);
+const PLANS = { claude_max: "Max", claude_team: "Team", claude_pro: "Pro", claude_enterprise: "Enterprise" };
+const planName = (a) => a.planDisplayName ?? PLANS[a.organizationType] ?? null;
+const TINTS = ["accent", "ansi5", "ansi6", "ansi3", "ansi2", "ansi1"];
 const quote = (s) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`);
 
 // Flags that pick a conversation (the new command sets its own) and flags
@@ -38,6 +41,9 @@ const keptFlags = (argv) => {
   return out;
 };
 
+// Each step of a switch goes to ~/.cache/herdr-claude-account.log.
+const log = (msg) => exec("/bin/sh", ["-c", 'mkdir -p "$HOME/.cache" && printf "%s %s\\n" "$(date +%T)" "$1" >> "$HOME/.cache/herdr-claude-account.log"', "sh", msg]).catch(() => {});
+
 const readJson = async (path) => {
   try {
     const text = await readTextFile(path);
@@ -53,12 +59,20 @@ export default class ClaudeAccount extends View {
     this.accounts = null; // [{ dir, email }]
     this.claude = null; // { pid, argv, dir, sessionId, working }
     this.note = null;
+    this.error = false;
+    this.handle = cx.focus_handle();
+    this.handle.focus();
+    cx.timer.after(50, () => this.handle.focus());
     if (checking()) return;
     cx.spawn(async (cx) => {
       try {
         await this.load();
+        const c = this.claude;
+        await log(`${this.terminal}: opened; claude ${c.pid} on ${c.dir === null ? "an unknown account" : accountName(c.dir)}, conversation ${c.sessionId ?? "unknown"}`);
       } catch (e) {
         this.note = String(e.message ?? e);
+        this.error = true;
+        await log(`${this.terminal ?? "no terminal"}: ${this.note}`);
       }
       cx.notify();
     });
@@ -72,7 +86,8 @@ export default class ClaudeAccount extends View {
     const dirs = ["", ...r.stdout.split("\n").filter(Boolean)];
     this.accounts = await Promise.all(dirs.map(async (dir) => {
       const conf = await readJson(settingsFile(dir));
-      return { dir, email: conf?.oauthAccount?.emailAddress ?? null };
+      const a = conf?.oauthAccount ?? {};
+      return { dir, email: a.emailAddress ?? null, plan: planName(a), org: /'s Organization$/.test(a.organizationName ?? "") ? null : a.organizationName ?? null };
     }));
 
     const got = await hc(["get", this.terminal, "--json"]);
@@ -104,47 +119,87 @@ export default class ClaudeAccount extends View {
     const command = [env, "claude", ...keptFlags(argv), ...pick].map((a, i) => (i === 0 ? a : quote(a))).join(" ");
 
     // End Claude Code and wait (up to 5s) until it's gone, so only one writes the conversation.
+    await log(`${this.terminal}: ending claude ${pid} to switch to ${accountName(dir)}`);
     const end = await exec("/bin/sh", ["-c", `kill -TERM ${pid}; for i in $(seq 50); do kill -0 ${pid} 2>/dev/null || exit 0; sleep 0.1; done; exit 1`]);
     if (end.code !== 0) throw new Error("Claude Code didn't exit; nothing was switched.");
+    await log(`${this.terminal}: typing ${command}`);
     const sent = await hc(["send", this.terminal, command]);
     if (sent.code !== 0) throw new Error(sent.stderr.trim() || "Couldn't type into the terminal.");
     setShared("limits.account.claude", dir);
   }
 
-  render(cx) {
-    const t = theme();
-    const root = v_flex().size_full().p(5).bg(t.popover).text_size(11.8)
-      .child(div().px(8).pt(4).pb(6).text_size(11).text_color(t.dim).child("Switch Claude account, same conversation"));
-    if (this.note) return root.child(div().px(8).py(6).text_color(t.muted).child(this.note));
-    if (!this.accounts || !this.claude) return root.child(div().px(8).py(6).text_color(t.dim).child("…"));
+  pick(dir, cx) {
+    if (!this.claude || dir === this.claude.dir || this.busy) return closeOverlay(props().overlay);
+    this.busy = dir;
+    this.error = false;
+    this.note = null;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        await this.switchTo(dir);
+        await log(`${this.terminal}: switched to ${accountName(dir)}`);
+        closeOverlay(props().overlay);
+      } catch (e) {
+        this.note = String(e.message ?? e);
+        this.error = true;
+        await log(`${this.terminal}: failed: ${this.note}`);
+        this.busy = false;
+        cx.notify();
+      }
+    });
+  }
 
-    const current = this.claude.dir;
-    return root
-      .children(this.accounts.map(({ dir, email }) => h_flex()
-        .id(`account-${accountName(dir)}`).h(44).px(8).gap(8).items_center().rounded(7).cursor_pointer()
-        .when(dir === current, (el) => el.bg(t.selected))
-        .hover((el) => el.bg(t.hover))
-        .on_click(() => {
-          if (dir === current || this.busy) return closeOverlay(props().overlay);
-          this.busy = true;
-          this.note = `Switching to ${accountName(dir)}…`;
-          cx.notify();
-          cx.spawn(async (cx) => {
-            try {
-              await this.switchTo(dir);
-              closeOverlay(props().overlay);
-            } catch (e) {
-              this.note = String(e.message ?? e);
-              this.busy = false;
-              cx.notify();
-            }
-          });
-        })
-        .child(v_flex().flex_1().gap(2)
-          .child(div().text_size(12.8).text_color(t.foreground).child(accountName(dir)))
-          .when(Boolean(email), (el) => el.child(div().text_color(t.dim).child(email))))
-        .when(dir === current, (el) => el.child(svg("mods/workspace-chrome/check.svg").size(13).text_color(t.foreground)))))
-      .when(this.claude.working, (el) => el.child(div().px(8).pt(6).text_color(t.dim).child("Claude is working: switching stops this turn.")))
-      .when(!this.claude.sessionId, (el) => el.child(div().px(8).pt(6).text_color(t.dim).child("Conversation not found: the new account continues the folder's latest one.")));
+  render() {
+    const t = theme();
+    const accounts = this.accounts ?? [];
+    const current = this.claude?.dir ?? null;
+    const ready = Boolean(this.claude);
+
+    const key = (text) => div().px(5).h(18).flex().items_center().rounded(4).border_1().border_color(t.border)
+      .text_size(10.5).text_color(t.dim).child(text);
+    const pill = (text, color) => div().px(7).h(18).flex().items_center().rounded(9).bg(`${color}26`)
+      .text_size(10.5).text_color(color).child(text);
+
+    const row = ({ dir, email, plan, org }, i) => {
+      const tint = t[TINTS[i % TINTS.length]] ?? t.accent;
+      const name = accountName(dir);
+      const inUse = dir === current;
+      return h_flex().id(`account-${name}`).h(52).px(10).gap(11).items_center().rounded(9)
+        .when(ready && !inUse && !this.busy, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)))
+        .when(inUse, (el) => el.bg(t.selected))
+        .on_click((_e, cx) => this.pick(dir, cx))
+        .child(div().size(30).flex_none().flex().items_center().justify_center().rounded(8).bg(`${tint}2e`)
+          .text_size(13.5).font_semibold().text_color(tint).child(name.slice(0, 1).toUpperCase()))
+        .child(v_flex().flex_1().min_w(0).gap(2)
+          .child(h_flex().gap(7).items_center()
+            .child(div().text_size(13).font_semibold().text_color(t.foreground).child(name))
+            .when(Boolean(plan), (el) => el.child(div().text_size(10.5).text_color(t.dim).child(plan))))
+          .child(div().truncate().text_size(11.5).text_color(t.muted).child([org, email].filter(Boolean).join(" · ") || " ")))
+        .child(this.busy === dir ? pill("Switching…", t.working)
+          : inUse ? pill("In use", t.accent)
+          : i < 9 ? key(String(i + 1)) : div());
+    };
+
+    return v_flex().id("claude-account").track_focus(this.handle).size_full().p(6).bg(t.popover)
+      .on_key_down((e, cx) => {
+        const n = Number(e.key_char ?? e.key);
+        if (Number.isInteger(n) && n >= 1 && n <= accounts.length) {
+          cx.stop_propagation();
+          this.pick(accounts[n - 1].dir, cx);
+        }
+      })
+      .child(v_flex().px(10).pt(6).pb(8).gap(2)
+        .child(div().text_size(13).font_semibold().text_color(t.foreground).child("Claude account"))
+        .child(div().text_size(11.5).text_color(t.dim).child("Carry on this conversation on another account")))
+      .when(!this.accounts && !this.error, (el) => el.child(div().px(10).py(8).text_color(t.dim).child("…")))
+      .children(accounts.map(row))
+      .child(div().flex_1())
+      .child(h_flex().px(10).pt(6).pb(4).gap(6).items_center().border_t_1().border_color(t.border).text_size(11)
+        .when(Boolean(this.note), (el) => el.child(div().text_color(this.error ? t.blocked : t.dim).child(this.note)))
+        .when(!this.note && this.claude?.working, (el) => el.child(div().text_color(t.working).child("Claude is working: switching stops this reply")))
+        .when(!this.note && ready && !this.claude.working && !this.claude.sessionId, (el) => el.child(div().text_color(t.dim).child("Conversation not found: continues the folder's latest")))
+        .when(!this.note && ready && !this.claude.working && Boolean(this.claude.sessionId), (el) => el
+          .child(key(`1–${Math.min(accounts.length, 9)}`)).child(div().text_color(t.dim).child("pick"))
+          .child(div().w(6)).child(key("esc")).child(div().text_color(t.dim).child("close"))));
   }
 }
