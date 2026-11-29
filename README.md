@@ -192,6 +192,26 @@ Open it with `ctrl-s a` or "Switch Claude account" in the palette, and pick an
 account: it ends Claude Code in that pane and starts it again on the new
 account, in the same conversation. The status bar follows.
 
+### Account names and colors
+
+Give accounts a name and a color in `~/.config/herdr-app/accounts.json`. The
+account switcher, the limits bar and its account menu, the Usage panel and the
+pane bar use them:
+
+```json
+{
+  "claude": {
+    "main": { "name": "Personal", "color": "blue" },
+    "work": { "name": "Work", "color": "purple" }
+  }
+}
+```
+
+Accounts go by their folder's name: `main` for `~/.claude`, `work` for
+`~/.claude-work`; `codex` works the same way. A color is `red`, `green`,
+`yellow`, `blue`, `purple` or `cyan` from your theme, or `#rrggbb`. Without the
+file, accounts keep their folder names. Changes show within a minute.
+
 ## Editing
 
 Edit a mod here and save: watchman (set up by `install.sh`) runs `reload.sh`,

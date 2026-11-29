@@ -4,7 +4,7 @@
 // can see which account has room left and which ones you really use.
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { exec, appHome, theme, checking, shared, props } from "herdr";
+import { exec, appHome, readTextFile, theme, checking, shared, props } from "herdr";
 
 const PROVIDERS = [["claude", "Claude", "ansi3", "claude"], ["antigravity", "Antigravity", "accent", "agy"], ["codex", "Codex", "ansi6", "codex"]];
 const PERIODS = [["today", "Today"], ["week", "7 days"], ["month", "30 days"], ["all", "All time"]];
@@ -14,6 +14,17 @@ const sum = (row) => row[0] + row[1] + row[2];
 const fmt = (n) => n >= 1e9 ? `${(n / 1e9).toFixed(n >= 1e10 ? 1 : 2)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M`
   : n >= 1e3 ? `${(n / 1e3).toFixed(n >= 1e4 ? 0 : 1)}k` : String(n);
 const accountName = (dir) => (dir ? dir.replace(/^.*\/\.[a-z]+-/, "") : "main");
+// Names and colors given to accounts, in accounts.json in Herdr's folder:
+// { "claude": { "main": { "name": "Personal", "color": "blue" } } }, keyed by the
+// account's folder name ("main" for the default one). A color is red, green,
+// yellow, blue, purple or cyan from the theme, another theme color, or "#rrggbb".
+const COLORS = { red: "ansi1", green: "ansi2", yellow: "ansi3", blue: "ansi4", purple: "ansi5", cyan: "ansi6" };
+const readAccounts = () => readTextFile(`${appHome()}/accounts.json`).then((s) => (s ? JSON.parse(s) : {})).catch(() => ({}));
+function look(t, accounts, kind, short) {
+  const a = accounts?.[kind]?.[short] ?? {};
+  const color = !a.color ? null : a.color.startsWith("#") ? a.color : t[COLORS[a.color] ?? a.color] ?? null;
+  return { name: a.name ?? short, color };
+}
 const planName = (plan) => (plan ? plan[0].toUpperCase() + plan.slice(1) : null);
 const tone = (t, used) => (used >= 90 ? "#f05252" : used >= 75 ? "#f2903d" : used >= 50 ? "#e8c547" : t.done);
 function duration(seconds) {
@@ -41,6 +52,7 @@ export default class Usage extends View {
     this.loading = true;
     cx.spawn(async (cx) => {
       try {
+        this.accounts = await readAccounts();
         const r = await exec(`${appHome()}/mods/usage/usage.py`, [], { timeout: 300_000 });
         if (r.code !== 0) throw new Error(r.stderr.trim().split("\n").pop() || "usage.py failed");
         this.usage = JSON.parse(r.stdout);
@@ -87,12 +99,14 @@ export default class Usage extends View {
       .child(div().text_color(t.muted).child(label))
       .child(div().text_color(t.foreground).child(fmt(n)));
 
-    const card = (tint, key, reading, use, share, shown) => {
+    const card = (tint, key, reading, use, share, shown, kind) => {
+      const account = look(t, this.accounts, kind, accountName(key));
       const total = sum(use[period]), days = use.daily.map(sum), top = Math.max(1, ...days);
       const rows = limits(reading);
       return v_flex().px(12).py(10).gap(7).rounded(9).border_1().border_color(shown ? `${tint}88` : t.border)
         .child(h_flex().items_center().gap(7)
-          .child(div().text_size(13).font_semibold().text_color(t.foreground).child(accountName(key)))
+          .when(Boolean(account.color), (el) => el.child(div().size(8).rounded(4).bg(account.color)))
+          .child(div().text_size(13).font_semibold().text_color(t.foreground).child(account.name))
           .when(Boolean(planName(reading?.plan)), (el) => el.child(div().text_size(11).text_color(t.dim).child(planName(reading.plan))))
           .when(shown, (el) => el.child(div().px(6).h(16).flex().items_center().rounded(8).bg(`${tint}26`).text_size(10).text_color(tint).child("in bar")))
           .child(div().flex_1())
@@ -126,7 +140,7 @@ export default class Usage extends View {
         .children(keys.map((k) => {
           const use = used[k] ?? EMPTY;
           const share = keys.length > 1 && total ? Math.round((sum(use[period]) / total) * 100) : null;
-          return card(tint, k, read[k], use, share, keys.length > 1 && k === shownKey);
+          return card(tint, k, read[k], use, share, keys.length > 1 && k === shownKey, kind);
         }));
     };
 

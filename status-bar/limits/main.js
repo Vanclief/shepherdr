@@ -35,6 +35,18 @@ const CLAUDE_ACCOUNTS_SCRIPT = `for h in "$HOME"/.claude-*; do [ -f "$h/.claude.
 // "~/.claude-oz" -> "oz"; the default home ("" for Claude) -> "main".
 const accountName = (dir) => (dir ? dir.replace(/^.*\/\.[a-z]+-/, "") : "main");
 
+// Names and colors given to accounts, in accounts.json in Herdr's folder:
+// { "claude": { "main": { "name": "Personal", "color": "blue" } } }, keyed by the
+// account's folder name ("main" for the default one). A color is red, green,
+// yellow, blue, purple or cyan from the theme, another theme color, or "#rrggbb".
+const COLORS = { red: "ansi1", green: "ansi2", yellow: "ansi3", blue: "ansi4", purple: "ansi5", cyan: "ansi6" };
+const readAccounts = () => readTextFile(`${appHome()}/accounts.json`).then((s) => (s ? JSON.parse(s) : {})).catch(() => ({}));
+function look(t, accounts, kind, short) {
+  const a = accounts?.[kind]?.[short] ?? {};
+  const color = !a.color ? null : a.color.startsWith("#") ? a.color : t[COLORS[a.color] ?? a.color] ?? null;
+  return { name: a.name ?? short, color };
+}
+
 const AGY_POOLS = { gemini: "Gemini", "gemini-argon-wtu": "Argon" };
 const AGY_HIDDEN = new Set(["3p"]); // third-party models, which I don't use
 
@@ -142,6 +154,12 @@ export default class Limits extends View {
     this.refreshClaude(cx);
   }
 
+  // The account's name and color badge: its initial on its color.
+  static badge(t, name, color) {
+    return div().size(16).flex_none().flex().items_center().justify_center().rounded(4).bg(`${color}2e`)
+      .text_size(10).font_semibold().text_color(color).child(name.slice(0, 1).toUpperCase());
+  }
+
   // The readings, for other mods (the usage panel): { claude: { dir: reading }, codex: {...}, agy }.
   publish() {
     setShared("limits.readings", {
@@ -177,6 +195,8 @@ export default class Limits extends View {
 
   refreshFiles(cx) {
     cx.spawn(async (cx) => {
+      this.accounts = await readAccounts();
+      cx.notify();
       try {
         const text = await readTextFile(`${home()}/.cache/herdr-limits/agy.json`);
         this.providers.agy = text ? parseAgy(text) : null;
@@ -220,7 +240,11 @@ export default class Limits extends View {
       const key = keys.includes(shownKey(kind)) ? shownKey(kind) : keys[0];
       const provider = this.providers[kind].get(key);
       if (keys.length === 1) return group(provider, name(provider), kind);
-      const accounts = keys.map((k) => ({ key: k, label: accountName(k), provider: this.providers[kind].get(k) }));
+      const accounts = keys.map((k) => {
+        const { name, color } = look(t, this.accounts, kind, accountName(k));
+        return { key: k, label: name, color: color ?? t.muted, provider: this.providers[kind].get(k) };
+      });
+      const shown = accounts.find((a) => a.key === key);
       const header = h_flex().id(`account-${kind}`).gap(4).px(4).rounded(5).items_center().cursor_pointer()
         .hover((el) => el.bg(t.hover))
         .tooltip(`${provider.name}: ${keys.length} accounts`)
@@ -229,7 +253,8 @@ export default class Limits extends View {
           props: { menu: { kind, current: key, accounts } },
         }))
         .child(name(provider))
-        .child(div().text_color(t.dim).child(accountName(key)))
+        .child(Limits.badge(t, shown.label, shown.color))
+        .child(div().text_color(t.dim).child(shown.label))
         .child(svg("mods/workspace-chrome/chevron-down.svg").size(11).text_color(t.dim));
       return group(provider, header, kind);
     };
@@ -246,7 +271,7 @@ export default class Limits extends View {
   accountMenu(t, { kind, current, accounts }) {
     return v_flex().w_full().p(5).bg(t.popover).text_size(11.8)
       .child(div().px(8).pt(4).pb(6).text_size(11).text_color(t.dim).child(`${accounts[0].provider.name} accounts`))
-      .children(accounts.map(({ key, label, provider }) => v_flex()
+      .children(accounts.map(({ key, label, color, provider }) => v_flex()
         .id(`pick-${key || "main"}`).h(48).px(8).gap(4).justify_center().rounded(7).cursor_pointer()
         .when(key === current, (el) => el.bg(t.selected))
         .hover((el) => el.bg(t.hover))
@@ -255,6 +280,7 @@ export default class Limits extends View {
           closeOverlay(props().overlay);
         })
         .child(h_flex().gap(6).items_center()
+          .child(Limits.badge(t, label, color))
           .child(div().text_size(12.8).text_color(t.foreground).child(label))
           .when(Boolean(provider.plan), (el) => el.child(div().text_color(t.dim).child(planLabel(provider.plan))))
           .child(div().flex_1())

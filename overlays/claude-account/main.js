@@ -6,10 +6,21 @@
 // into the shell it ran in. The limits bar follows to the same account.
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { exec, hc, readTextFile, home, theme, props, closeOverlay, focused, setShared, checking } from "herdr";
+import { exec, hc, readTextFile, home, appHome, theme, props, closeOverlay, focused, setShared, checking } from "herdr";
 
 const ACCOUNTS_SCRIPT = `for h in "$HOME"/.claude-*; do [ -f "$h/.claude.json" ] && printf '%s\\n' "$h"; done; true`;
 const accountName = (dir) => (dir ? dir.replace(/^.*\/\.claude-/, "") : "main");
+// Names and colors given to accounts, in accounts.json in Herdr's folder:
+// { "claude": { "main": { "name": "Personal", "color": "blue" } } }, keyed by the
+// account's folder name ("main" for the default one). A color is red, green,
+// yellow, blue, purple or cyan from the theme, another theme color, or "#rrggbb".
+const COLORS = { red: "ansi1", green: "ansi2", yellow: "ansi3", blue: "ansi4", purple: "ansi5", cyan: "ansi6" };
+const readAccounts = () => readTextFile(`${appHome()}/accounts.json`).then((s) => (s ? JSON.parse(s) : {})).catch(() => ({}));
+function look(t, accounts, kind, short) {
+  const a = accounts?.[kind]?.[short] ?? {};
+  const color = !a.color ? null : a.color.startsWith("#") ? a.color : t[COLORS[a.color] ?? a.color] ?? null;
+  return { name: a.name ?? short, color };
+}
 const folder = (dir) => dir || `${home()}/.claude`;
 // The default account keeps its settings beside the folder, in ~/.claude.json.
 const settingsFile = (dir) => (dir ? `${dir}/.claude.json` : `${home()}/.claude.json`);
@@ -67,6 +78,7 @@ export default class ClaudeAccount extends View {
     if (checking()) return;
     cx.spawn(async (cx) => {
       try {
+        this.looks = await readAccounts();
         await this.load();
         const c = this.claude;
         await log(`${this.terminal}: opened; claude ${c.pid} on ${c.dir === null ? "an unknown account" : accountName(c.dir)}, conversation ${c.sessionId ?? "unknown"}`);
@@ -163,8 +175,9 @@ export default class ClaudeAccount extends View {
       .text_size(10.5).text_color(color).child(text);
 
     const row = ({ dir, email, plan, org }, i) => {
-      const tint = t[TINTS[i % TINTS.length]] ?? t.accent;
-      const name = accountName(dir);
+      const account = look(t, this.looks, "claude", accountName(dir));
+      const tint = account.color ?? t[TINTS[i % TINTS.length]] ?? t.accent;
+      const name = account.name;
       const inUse = dir === current;
       return h_flex().id(`account-${name}`).h(52).px(10).gap(11).items_center().rounded(9)
         .when(ready && !inUse && !this.busy, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)))

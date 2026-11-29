@@ -1,0 +1,7 @@
+{
+  "claude": {
+    "main": { "name": "Personal", "color": "blue" },
+    "emma": { "name": "Emma", "color": "purple" },
+    "oz": { "name": "OZ", "color": "blue" }
+  }
+}

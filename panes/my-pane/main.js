@@ -7,7 +7,7 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { panes, props, run, theme, home, layout, readTextFile, checking } from "herdr";
+import { panes, props, run, theme, home, appHome, layout, readTextFile, checking } from "herdr";
 
 // Match the first visible tab frame, including the active child of a stack.
 function paneFrame(node) {
@@ -38,6 +38,17 @@ function folder(cwd) {
 
 // ~/.claude-emma is "emma"; ~/.claude (or no CLAUDE_CONFIG_DIR) is "main", as in the usage panel.
 const accountName = (dir) => dir?.match(/\/\.claude-([^/]+)\/?$/)?.[1] ?? "main";
+// Names and colors given to accounts, in accounts.json in Herdr's folder:
+// { "claude": { "main": { "name": "Personal", "color": "blue" } } }, keyed by the
+// account's folder name ("main" for the default one). A color is red, green,
+// yellow, blue, purple or cyan from the theme, another theme color, or "#rrggbb".
+const COLORS = { red: "ansi1", green: "ansi2", yellow: "ansi3", blue: "ansi4", purple: "ansi5", cyan: "ansi6" };
+const readAccounts = () => readTextFile(`${appHome()}/accounts.json`).then((s) => (s ? JSON.parse(s) : {})).catch(() => ({}));
+function look(t, accounts, kind, short) {
+  const a = accounts?.[kind]?.[short] ?? {};
+  const color = !a.color ? null : a.color.startsWith("#") ? a.color : t[COLORS[a.color] ?? a.color] ?? null;
+  return { name: a.name ?? short, color };
+}
 const GREEN = "#4ec27a", YELLOW = "#e8c547", ORANGE = "#f2903d", RED = "#f05252";
 // More effort, redder.
 const EFFORT = { low: GREEN, medium: YELLOW, high: ORANGE, xhigh: "#f26a45", max: RED };
@@ -77,9 +88,12 @@ export default class Pane extends View {
       return;
     }
     cx.spawn(async (cx) => {
-      const text = await readTextFile(`${home()}/.cache/herdr-claude/${p.terminal}.json`).catch(() => null);
-      if (text === this.text) return;
-      this.text = text;
+      const [text, accounts] = await Promise.all([
+        readTextFile(`${home()}/.cache/herdr-claude/${p.terminal}.json`).catch(() => null), readAccounts()]);
+      const seen = text + JSON.stringify(accounts);
+      if (seen === this.seen) return;
+      this.seen = seen;
+      this.accounts = accounts;
       try { this.claude = text ? JSON.parse(text) : null; } catch { this.claude = null; }
       cx.notify();
     });
@@ -107,7 +121,8 @@ export default class Pane extends View {
     const tokens = typeof c.tokens === "number" ? c.tokens : null;
     const left = tokens == null || !c.window ? null : Math.max(0, Math.round(100 * (1 - tokens / c.window)));
     const color = left == null ? null : contextTone(tokens, c.window);
-    const tint = t.ansi3 ?? t.accent;
+    const account = look(t, this.accounts, "claude", accountName(c.account));
+    const tint = account.color ?? t.ansi3 ?? t.accent;
     return h_flex().flex_none().gap(10).items_center()
       .when(Boolean(c.model), (el) => el.child(div().text_color(t.foreground).child(c.model)))
       .when(Boolean(c.effort), (el) => el.child(div().px(6).h(18).flex().items_center().rounded(5)
@@ -118,7 +133,7 @@ export default class Pane extends View {
         .child(div().text_color(color).child(`${left}%`))
         .child(div().text_color(t.dim).child(`context · ${fmt(tokens)}`))))
       .child(div().px(7).h(18).flex().items_center().rounded(9).bg(`${tint}26`).text_size(11).text_color(tint)
-        .child(accountName(c.account)));
+        .child(account.name));
   }
 
   render(cx) {
