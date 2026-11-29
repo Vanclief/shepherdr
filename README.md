@@ -210,7 +210,8 @@ pane bar use them:
 Accounts go by their folder's name: `main` for `~/.claude`, `work` for
 `~/.claude-work`; `codex` works the same way. A color is `red`, `green`,
 `yellow`, `blue`, `purple` or `cyan` from your theme, or `#rrggbb`. Without the
-file, accounts keep their folder names. Changes show within a minute.
+file, accounts keep their folder names. Changes show within a minute (five for
+the Usage panel, or press its ↻).
 
 ## Editing
 
