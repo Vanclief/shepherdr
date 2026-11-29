@@ -56,6 +56,7 @@ const readJson = async (path) => {
 export default class ClaudeAccount extends View {
   init(_props, cx) {
     this.terminal = focused()?.terminal ?? null;
+    this.overlay = props().overlay;
     this.accounts = null; // [{ dir, email }]
     this.claude = null; // { pid, argv, dir, sessionId, working }
     this.note = null;
@@ -112,7 +113,7 @@ export default class ClaudeAccount extends View {
     };
   }
 
-  async switchTo(dir) {
+  async switchTo(dir, cx) {
     const { pid, argv, sessionId } = this.claude;
     const env = dir ? `env CLAUDE_CONFIG_DIR=${quote(dir)}` : "env -u CLAUDE_CONFIG_DIR";
     const pick = sessionId ? ["--resume", sessionId] : ["--continue"];
@@ -123,22 +124,23 @@ export default class ClaudeAccount extends View {
     const end = await exec("/bin/sh", ["-c", `kill -TERM ${pid}; for i in $(seq 50); do kill -0 ${pid} 2>/dev/null || exit 0; sleep 0.1; done; exit 1`]);
     if (end.code !== 0) throw new Error("Claude Code didn't exit; nothing was switched.");
     await log(`${this.terminal}: typing ${command}`);
-    const sent = await hc(["send", this.terminal, command]);
-    if (sent.code !== 0) throw new Error(sent.stderr.trim() || "Couldn't type into the terminal.");
     setShared("limits.account.claude", dir);
+    // hc send can stay open after it has typed, so wait only long enough to catch an error.
+    const sent = await Promise.race([hc(["send", this.terminal, command]), cx.sleep(1500).then(() => null)]);
+    if (sent && sent.code !== 0) throw new Error(sent.stderr.trim() || "Couldn't type into the terminal.");
   }
 
   pick(dir, cx) {
-    if (!this.claude || dir === this.claude.dir || this.busy) return closeOverlay(props().overlay);
+    if (!this.claude || dir === this.claude.dir || this.busy) return closeOverlay(this.overlay);
     this.busy = dir;
     this.error = false;
     this.note = null;
     cx.notify();
     cx.spawn(async (cx) => {
       try {
-        await this.switchTo(dir);
+        await this.switchTo(dir, cx);
         await log(`${this.terminal}: switched to ${accountName(dir)}`);
-        closeOverlay(props().overlay);
+        closeOverlay(this.overlay);
       } catch (e) {
         this.note = String(e.message ?? e);
         this.error = true;
