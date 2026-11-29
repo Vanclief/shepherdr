@@ -1,6 +1,6 @@
 #!/bin/sh
 # Antigravity CLI (agy) status line. Saves the quota agy hands its status line
-# to ~/.cache/herdr-limits/agy.json for the Herdr "limits" mod, then prints
+# to ~/.cache/herdr-limits/agy.json for the shepherdr-limits mod, then prints
 # the model name as the status line.
 input=$(cat)
 dir="$HOME/.cache/herdr-limits"

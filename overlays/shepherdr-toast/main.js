@@ -1,6 +1,6 @@
 // Herdr's toast, except an agent's notification leads with its conversation's
 // title, then the machine and space, then "<Agent> finished"; the title in its level's color,
-// like the dot; the machine in the accent color, as in the my-spaces list.
+// like the dot; the machine in the accent color, as in the shepherdr-spaces list.
 
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";

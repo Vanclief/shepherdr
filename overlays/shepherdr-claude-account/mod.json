@@ -9,7 +9,7 @@
       "title": "Switch Claude account",
       "command": "mod.open",
       "args": {
-        "name": "claude-account"
+        "name": "shepherdr-claude-account"
       },
       "words": "claude account login resume"
     }

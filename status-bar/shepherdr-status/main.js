@@ -3,7 +3,7 @@ import { h_flex } from "gpui-base";
 import { exec, spaces, agents, theme, checking } from "herdr";
 
 // Herdr's workspace-status, reworked: the machine the shown space is on, its
-// CPU, RAM and GPU use (in the limits mod's bars), the branch, and how many
+// CPU, RAM and GPU use (in the shepherdr-limits mod's bars), the branch, and how many
 // agents need you (only when some do).
 // Other machines are read through herdr-core, so they need nothing installed.
 // macOS:

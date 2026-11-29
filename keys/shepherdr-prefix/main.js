@@ -1,4 +1,4 @@
-// tmux-style prefix: ctrl-s (keys.json: "mod.open:prefix") opens this popup,
+// tmux-style prefix: ctrl-s (keys.json: "mod.open:shepherdr-prefix") opens this popup,
 // and the next key picks the action. Any other key just closes it.
 import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
@@ -26,7 +26,7 @@ const ACTIONS = {
   k: ["space.prev"],
   l: go("right"), right: go("right"),
   z: ["pane.zoom"],
-  a: ["mod.open", { name: "claude-account" }],
+  a: ["mod.open", { name: "shepherdr-claude-account" }],
   g: togglePrs,
   "%": split("right"), "\\": split("right"),
   '"': split("down"), "-": split("down"),

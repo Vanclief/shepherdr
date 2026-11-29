@@ -110,7 +110,7 @@ export default class Pane extends View {
         cx.stop_propagation();
         run(command, args);
       })
-      .child(svg(`mods/my-pane/${icon}.svg`).size(14));
+      .child(svg(`mods/shepherdr-pane/${icon}.svg`).size(14));
   }
 
   // Model, effort, the context left (a bar that empties, the % and the tokens

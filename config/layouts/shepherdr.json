@@ -14,7 +14,7 @@
           "id": "brand",
           "type": "block",
           "content": {
-            "mod": "workspace-chrome"
+            "mod": "shepherdr-chrome"
           },
           "size": {
             "px": 46
@@ -29,7 +29,7 @@
               "id": "spaces",
               "type": "block",
               "content": {
-                "mod": "my-spaces"
+                "mod": "shepherdr-spaces"
               },
               "size": {
                 "weight": 1
@@ -40,7 +40,7 @@
               "id": "agents",
               "type": "block",
               "content": {
-                "mod": "my-agents"
+                "mod": "shepherdr-agents"
               },
               "size": {
                 "weight": 1
@@ -79,7 +79,7 @@
           "id": "tabs",
           "type": "block",
           "content": {
-            "mod": "my-tabs"
+            "mod": "shepherdr-tabs"
           },
           "size": {
             "px": 42
@@ -98,7 +98,7 @@
                 "pane": {
                   "header": {
                     "content": {
-                      "mod": "my-pane"
+                      "mod": "shepherdr-pane"
                     },
                     "reveal": "always",
                     "height": 30,
@@ -146,14 +146,14 @@
                       "id": "prs",
                       "type": "block",
                       "content": {
-                        "mod": "prs"
+                        "mod": "shepherdr-prs"
                       }
                     },
                     {
                       "id": "usage",
                       "type": "block",
                       "content": {
-                        "mod": "usage"
+                        "mod": "shepherdr-usage"
                       }
                     }
                   ],
@@ -179,7 +179,7 @@
               "id": "status",
               "type": "block",
               "content": {
-                "mod": "status"
+                "mod": "shepherdr-status"
               },
               "size": {
                 "weight": 2
@@ -189,7 +189,7 @@
               "id": "limits",
               "type": "block",
               "content": {
-                "mod": "limits"
+                "mod": "shepherdr-limits"
               },
               "size": {
                 "weight": 3
@@ -199,7 +199,7 @@
               "id": "auto-width",
               "type": "block",
               "content": {
-                "mod": "auto-width"
+                "mod": "shepherdr-auto-width"
               },
               "size": {
                 "px": 1
@@ -233,5 +233,5 @@
     12,
     16
   ],
-  "toast": "my-toast"
+  "toast": "shepherdr-toast"
 }

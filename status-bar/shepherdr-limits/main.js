@@ -159,7 +159,7 @@ export default class Limits extends View {
     cx.timer.every(1500, (cx) => this.follow(cx));
   }
 
-  // Shows the account of the Claude Code in the focused pane, as the my-pane
+  // Shows the account of the Claude Code in the focused pane, as the shepherdr-pane
   // bar's status line hook saved it (~/.cache/herdr-claude/<terminal>.json).
   // Only when the pane or its account changes, so a pick from the menu holds
   // until then; elsewhere the bar keeps the last one.
@@ -214,7 +214,7 @@ export default class Limits extends View {
       }
       for (const dir of dirs) {
         try {
-          const r = await exec(`${appHome()}/mods/limits/claude-usage.sh`, dir ? [dir] : [], { timeout: 40_000 });
+          const r = await exec(`${appHome()}/mods/shepherdr-limits/claude-usage.sh`, dir ? [dir] : [], { timeout: 40_000 });
           const claude = r.code === 0 ? parseClaude(r.stdout.trim()) : null;
           if (claude) this.providers.claude.set(dir, claude); // keep the last good answer on failure
           this.publish();
@@ -291,7 +291,7 @@ export default class Limits extends View {
         .hover((el) => el.bg(t.hover))
         .tooltip(`${provider.name}: ${keys.length} accounts`)
         .on_click(() => openOverlay({
-          mod: "limits", kind: "popup", height: 40 + accounts.length * 52,
+          mod: "shepherdr-limits", kind: "popup", height: 40 + accounts.length * 52,
           width: Math.max(340, 60 + 150 * Math.max(...accounts.map((a) => windowCount(a.provider)))),
           props: { menu: { kind, current: key, accounts } },
         }))

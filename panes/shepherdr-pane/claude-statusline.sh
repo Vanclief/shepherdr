@@ -1,9 +1,9 @@
 #!/bin/sh
 # Keeps what Claude Code's status line gets (model, effort, context) and
-# the account it runs on, per Herdr terminal, for the my-pane bar:
+# the account it runs on, per Herdr terminal, for the shepherdr-pane bar:
 # ~/.cache/herdr-claude/<terminal>.json. Call it from your status line command
 # with the payload on stdin:
-#   printf '%s' "$input" | sh ~/.config/herdr-app/mods/my-pane/claude-statusline.sh
+#   printf '%s' "$input" | sh ~/.config/herdr-app/mods/shepherdr-pane/claude-statusline.sh
 # Does nothing outside Herdr.
 set -eu
 input=$(cat)

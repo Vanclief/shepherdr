@@ -6,7 +6,7 @@ import { View, div } from "gpui-kit";
 import { layout, spaces, focused, run, checking, nextCommand } from "herdr";
 
 const CAP = 1000;
-const GAP = 8; // the pane gap in my-layout.json
+const GAP = 8; // the pane gap in shepherdr.json
 const BLOCK = "main";
 
 const find = (node, id) => {

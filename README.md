@@ -11,23 +11,24 @@ notifications that say which conversation finished.
 
 | Mod | Where | What it does |
 | --- | --- | --- |
-| [`usage`](#usage) | side panel | Subscriptions: every Claude, Antigravity and Codex account with each limit window (how full, how fast it's going, when it resets or runs out). Tells you which account has room and which will run out early. |
-| [`prs`](#prs) | side panel | The open pull requests of the repo the focused pane is in: checks, review state, your branch's PR first. Click one to open it. |
-| [`my-tabs`](#my-tabs) | tab bar | Herdr's tab bar with **PRs** and **Usage** buttons next to Files and Changes. |
-| [`limits`](#limits) | status bar | Plan limits for Claude Code, Antigravity and Codex: bars that turn yellow, orange and red, and the time until each window resets. With several accounts, click the provider to pick which one it shows. |
-| `status` | status bar | The machine the shown space is on, with its CPU, RAM and GPU use (macOS or Linux, nothing to install there), the branch, and how many agents need you. |
-| [`my-toast`](#my-toast) | notifications | Notifications that lead with the conversation's title, then the machine and space, then the agent. |
-| `my-agents` | sidebar | Herdr's Agents panel, in grouped or priority views. |
-| `my-spaces` | sidebar | Herdr's Spaces list with the machine names in blue. |
-| [`claude-account`](#claude-account) | popup | Moves the focused Claude Code conversation to another account (when one runs out), back into the same conversation. |
-| [`my-pane`](#my-pane) | panes | Herdr's pane bar with the Claude Code conversation's model, effort, context left and account. Can sit at the bottom of the pane. |
-| `auto-width` | panes | Keeps each terminal about 1000px wide and widens the tab before a split. |
-| [`prefix`](#optional-tmux--vim-keys) | keys | Optional: tmux-style `ctrl-s` prefix with vim-style moves. |
+| [`shepherdr-usage`](#shepherdr-usage) | side panel | Subscriptions: every Claude, Antigravity and Codex account with each limit window (how full, how fast it's going, when it resets or runs out). Tells you which account has room and which will run out early. |
+| [`shepherdr-prs`](#shepherdr-prs) | side panel | The open pull requests of the repo the focused pane is in: checks, review state, your branch's PR first. Click one to open it. |
+| [`shepherdr-tabs`](#shepherdr-tabs) | tab bar | Herdr's tab bar with **PRs** and **Usage** buttons next to Files and Changes. |
+| [`shepherdr-limits`](#shepherdr-limits) | status bar | Plan limits for Claude Code, Antigravity and Codex: bars that turn yellow, orange and red, and the time until each window resets. With several accounts, click the provider to pick which one it shows. |
+| `shepherdr-status` | status bar | The machine the shown space is on, with its CPU, RAM and GPU use (macOS or Linux, nothing to install there), the branch, and how many agents need you. |
+| [`shepherdr-toast`](#shepherdr-toast) | notifications | Notifications that lead with the conversation's title, then the machine and space, then the agent. |
+| `shepherdr-agents` | sidebar | Herdr's Agents panel, in grouped or priority views. |
+| `shepherdr-chrome` | sidebar | Herdr's sidebar header, saying Shepherdr. |
+| `shepherdr-spaces` | sidebar | Herdr's Spaces list with the machine names in blue. |
+| [`shepherdr-claude-account`](#shepherdr-claude-account) | popup | Moves the focused Claude Code conversation to another account (when one runs out), back into the same conversation. |
+| [`shepherdr-pane`](#shepherdr-pane) | panes | Herdr's pane bar with the Claude Code conversation's model, effort, context left and account. Can sit at the bottom of the pane. |
+| `shepherdr-auto-width` | panes | Keeps each terminal about 1000px wide and widens the tab before a split. |
+| [`shepherdr-prefix`](#optional-tmux--vim-keys) | keys | Optional: tmux-style `ctrl-s` prefix with vim-style moves. |
 
 ## Install
 
 Needs Herdr, and for some mods: [`gh`](https://cli.github.com) (logged in)
-for `prs`, `jq` for Antigravity limits.
+for `shepherdr-prs`, `jq` for Antigravity limits.
 [`watchman`](https://facebook.github.io/watchman/) is optional and gives
 hot reload while you edit the mods.
 
@@ -45,41 +46,42 @@ whole thing: point it at this README.
 Herdr's shipped layouts are read-only, so work on a copy:
 
 ```sh
-herdr-app do layout.clone '{"name":"main","as":"my-layout"}'
+herdr-app do layout.clone '{"name":"main","as":"shepherdr"}'
 ```
 
-Then edit `~/.config/herdr-app/layouts/my-layout.json`. Herdr applies each save
-live; if it rejects one, it says why in `my-layout.error`. Take what you want:
+Then edit `~/.config/herdr-app/layouts/shepherdr.json`. Herdr applies each save
+live; if it rejects one, it says why in `shepherdr.error`. Take what you want:
 
 - **Tab bar with PRs and Usage buttons:** set the `tabs` block's content to
-  `{ "mod": "my-tabs" }`.
+  `{ "mod": "shepherdr-tabs" }`.
 - **PRs and Usage panels:** add two children to the `panel-body` stack, next to
   `files` and `changes`:
   ```json
-  { "id": "prs", "type": "block", "content": { "mod": "prs" } },
-  { "id": "usage", "type": "block", "content": { "mod": "usage" } }
+  { "id": "prs", "type": "block", "content": { "mod": "shepherdr-prs" } },
+  { "id": "usage", "type": "block", "content": { "mod": "shepherdr-usage" } }
   ```
 - **Status bar with limits:** replace the `status` block (the one with
   `workspace-status`) with this row:
   ```json
   { "id": "status-row", "type": "row", "size": { "px": 28 }, "resizable": false, "children": [
-    { "id": "status", "type": "block", "size": { "weight": 2 }, "content": { "mod": "status" } },
-    { "id": "limits", "type": "block", "size": { "weight": 3 }, "content": { "mod": "limits" } },
-    { "id": "auto-width", "type": "block", "size": { "px": 1 }, "content": { "mod": "auto-width" } }
+    { "id": "status", "type": "block", "size": { "weight": 2 }, "content": { "mod": "shepherdr-status" } },
+    { "id": "limits", "type": "block", "size": { "weight": 3 }, "content": { "mod": "shepherdr-limits" } },
+    { "id": "auto-width", "type": "block", "size": { "px": 1 }, "content": { "mod": "shepherdr-auto-width" } }
   ] }
   ```
-  `auto-width` draws nothing; it only needs to be somewhere in the layout. Leave
+  `shepherdr-auto-width` draws nothing; it only needs to be somewhere in the layout. Leave
   it out if you don't want it.
 - **Pane bar with Claude's model, effort, context and account:** in the
-  `main` block's `pane.header`, set `content` to `{ "mod": "my-pane" }`, and
+  `main` block's `pane.header`, set `content` to `{ "mod": "shepherdr-pane" }`, and
   `"position": "bottom"` to put it under the pane. It needs one line in your
-  Claude Code status line ([below](#my-pane)).
-- **Notifications:** add `"toast": "my-toast"` at the layout's root.
-- **Agents panel:** set the `agents` block's content to `{ "mod": "my-agents" }`.
-- **Spaces list:** set the `spaces` block's content to `{ "mod": "my-spaces" }`.
+  Claude Code status line ([below](#shepherdr-pane)).
+- **Notifications:** add `"toast": "shepherdr-toast"` at the layout's root.
+- **Agents panel:** set the `agents` block's content to `{ "mod": "shepherdr-agents" }`.
+- **Spaces list:** set the `spaces` block's content to `{ "mod": "shepherdr-spaces" }`.
+- **Sidebar header:** set the `brand` block's content to `{ "mod": "shepherdr-chrome" }`.
 
-Usage reads the limits the status bar publishes, so add `limits` too if you
-add `usage`.
+Usage reads the limits the status bar publishes, so add `shepherdr-limits` too if you
+add `shepherdr-usage`.
 
 ### Optional: tmux / vim keys
 
@@ -87,8 +89,8 @@ For tmux and vim hands. Add to the `"global"` section of
 `~/.config/herdr-app/keys.json`:
 
 ```json
-"ctrl-s": "mod.open:prefix",
-"cmd-d": "auto-width.split-right"
+"ctrl-s": "mod.open:shepherdr-prefix",
+"cmd-d": "shepherdr-auto-width.split-right"
 ```
 
 `ctrl-s` opens a bar of one-key actions, like a tmux prefix:
@@ -97,15 +99,15 @@ For tmux and vim hands. Add to the `"global"` section of
 
 `h` `j` `k` `l` move between panes and spaces, `n` / `p` change tabs, `%` and `"`
 split like tmux, `z` zooms, `a` switches the Claude account, `g` shows the
-PRs panel. `cmd-d` splits right through `auto-width`, so the new pane doesn't
+PRs panel. `cmd-d` splits right through `shepherdr-auto-width`, so the new pane doesn't
 squeeze the first one. Neither is needed for the mods to work.
 
 ## The mods
 
-### usage
+### shepherdr-usage
 
 The Subscriptions panel: one card per account, grouped by provider
-(screenshot at the top). Each limit window, read by the `limits` status bar,
+(screenshot at the top). Each limit window, read by the `shepherdr-limits` status bar,
 shows how full it is, the time until it resets (hover for the day and
 hour), and a tick where an even pace would be by now: a bar past its tick is
 going too fast. When a window of a day or more would run out before it resets
@@ -116,7 +118,7 @@ the pace is noise.
 
 The account the status bar shows has a border in its own color.
 
-### prs
+### shepherdr-prs
 
 <img src="docs/prs.png" alt="Pull requests panel" width="400">
 
@@ -125,7 +127,7 @@ on), every minute and when you change folder. The dot is the checks: red
 failing, blue running, green passing, gray none. The PR for your current branch
 comes first. Open it with the **PRs** button or `ctrl-s g`.
 
-### my-tabs
+### shepherdr-tabs
 
 <img src="docs/tab-bar.png" alt="PRs and Usage buttons in the tab bar" width="280">
 
@@ -133,11 +135,11 @@ A copy of Herdr's tab bar (`tabs` 0.1.18) with the two buttons added. Like
 Files and Changes, the side panel you open is remembered per space. Being a
 copy, it doesn't get Herdr's later changes to the tab bar.
 
-### limits
+### shepherdr-limits
 
 With several Claude accounts, the bar follows the focused pane: focus a Claude
 Code pane and it shows that pane's account (this needs the status line line
-from [`my-pane`](#my-pane)). A pick from the menu holds until you focus another
+from [`shepherdr-pane`](#shepherdr-pane)). A pick from the menu holds until you focus another
 Claude pane.
 
 - **Claude:** `claude-usage.sh [config-dir]` asks Claude Code for its usage
@@ -149,10 +151,10 @@ Claude pane.
   `~/.gemini/antigravity-cli/settings.json`:
 
   ```json
-  "statusLine": { "type": "command", "command": "/Users/<you>/.config/herdr-app/mods/limits/agy-statusline.sh" }
+  "statusLine": { "type": "command", "command": "/Users/<you>/.config/herdr-app/mods/shepherdr-limits/agy-statusline.sh" }
   ```
 
-### my-pane
+### shepherdr-pane
 
 The pane bar, with Claude Code's model, effort (green for low up to red for
 max), context left and account on the right. The % is the window left, as
@@ -165,7 +167,7 @@ only tells its status line command these, so that command has to pass them on.
 In the script your `statusLine` runs, add:
 
 ```sh
-printf '%s' "$input" | sh ~/.config/herdr-app/mods/my-pane/claude-statusline.sh
+printf '%s' "$input" | sh ~/.config/herdr-app/mods/shepherdr-pane/claude-statusline.sh
 ```
 
 where `$input` is the JSON Claude Code gave the script on stdin. It writes
@@ -173,7 +175,7 @@ where `$input` is the JSON Claude Code gave the script on stdin. It writes
 shows its line after Claude Code's next reply there. Panes on other machines
 show the bar without it.
 
-### my-toast
+### shepherdr-toast
 
 <img src="docs/toast.png" alt="A notification" width="320">
 
@@ -181,11 +183,11 @@ Herdr's agent notifications say "Claude finished" over "space / tab". This one
 leads with the conversation's title (in the color of its dot), then the machine (blue) and space, then
 the agent. Other notifications look as before.
 
-### claude-account
+### shepherdr-claude-account
 
 Each Claude account is a config folder: `~/.claude` plus `~/.claude-<name>`.
 Add one with `CLAUDE_CONFIG_DIR=~/.claude-<name> claude auth login`, then run
-`overlays/claude-account/share.sh ~/.claude-<name>`. It links the conversations,
+`overlays/shepherdr-claude-account/share.sh ~/.claude-<name>`. It links the conversations,
 instructions, settings, skills and the rest from `~/.claude`, so the other
 account can resume the same conversation, and leaves alone whatever the account
 already has. Folder trust stays per account: the first time an account opens a
