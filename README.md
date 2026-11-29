@@ -180,7 +180,7 @@ show the bar without it.
 <img src="docs/toast.png" alt="A notification" width="320">
 
 Herdr's agent notifications say "Claude finished" over "space / tab". This one
-leads with the conversation's title, then the machine (blue) and space, then
+leads with the conversation's title (yellow), then the machine (blue) and space, then
 the agent. Other notifications look as before.
 
 ### claude-account

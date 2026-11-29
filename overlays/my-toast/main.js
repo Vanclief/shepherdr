@@ -1,5 +1,6 @@
 // Herdr's toast, except an agent's notification leads with its conversation's
-// title, then the machine and space, then "<Agent> finished"; the machine in the accent color.
+// title, then the machine and space, then "<Agent> finished"; the title in the theme's yellow,
+// the machine in the accent color.
 
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -53,7 +54,7 @@ export default class Toast extends View {
           .flex_1()
           .overflow_hidden()
           .gap(1)
-          .child(text(login ? `${login[1]} needs a login: run` : p.title ?? "").font_semibold().text_size(p.machine ? 14 : 13).text_color(t.foreground))
+          .child(text(login ? `${login[1]} needs a login: run` : p.title ?? "").font_semibold().text_size(p.machine ? 14 : 13).text_color(t.ansi3 ?? t.foreground))
           .when(!login && Boolean(p.body), (el) => el.child(text(p.body).text_size(12).text_color(t.muted)))
           // An agent's toast, most important first: conversation, machine, space, agent.
           .when(Boolean(p.machine), (el) => el.child(h_flex().gap(5).text_size(12)
