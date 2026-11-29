@@ -62,8 +62,8 @@ live; if it rejects one, it says why in `my-layout.error`. Take what you want:
   `workspace-status`) with this row:
   ```json
   { "id": "status-row", "type": "row", "size": { "px": 28 }, "resizable": false, "children": [
-    { "id": "status", "type": "block", "size": { "weight": 1 }, "content": { "mod": "status" } },
-    { "id": "limits", "type": "block", "size": { "weight": 1 }, "content": { "mod": "limits" } },
+    { "id": "status", "type": "block", "size": { "weight": 2 }, "content": { "mod": "status" } },
+    { "id": "limits", "type": "block", "size": { "weight": 3 }, "content": { "mod": "limits" } },
     { "id": "auto-width", "type": "block", "size": { "px": 1 }, "content": { "mod": "auto-width" } }
   ] }
   ```
@@ -195,7 +195,8 @@ folder, Claude Code asks to trust it.
 
 Open it with `ctrl-s a` or "Switch Claude account" in the palette, and pick an
 account: it ends Claude Code in that pane and starts it again on the new
-account, in the same conversation. The status bar follows.
+account, in the same conversation. A new conversation with nothing sent yet
+isn't saved, so the new account starts a new one. The status bar follows.
 
 ### Account names and colors
 

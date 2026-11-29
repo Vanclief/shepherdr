@@ -116,19 +116,25 @@ export default class ClaudeAccount extends View {
       const s = await readJson(`${folder(dir)}/sessions/${fg.pid}.json`);
       if (s) { found = { dir, sessionId: s.sessionId ?? null }; break; }
     }
+    // A conversation is saved only once its first message is sent: before that
+    // there is nothing to resume, so the other account starts a new one.
+    const sessionId = found?.sessionId ?? null;
+    const saved = sessionId && (await exec("/bin/sh", ["-c", 'ls "$1"/projects/*/"$2".jsonl >/dev/null 2>&1', "sh",
+      folder(found.dir), sessionId])).code === 0;
     this.claude = {
       pid: fg.pid,
       argv: fg.argv,
       dir: found?.dir ?? null,
-      sessionId: found?.sessionId ?? null,
+      sessionId,
+      fresh: Boolean(sessionId) && !saved,
       working: info.status?.state === "working",
     };
   }
 
   async switchTo(dir, cx) {
-    const { pid, argv, sessionId } = this.claude;
+    const { pid, argv, sessionId, fresh } = this.claude;
     const env = dir ? `env CLAUDE_CONFIG_DIR=${quote(dir)}` : "env -u CLAUDE_CONFIG_DIR";
-    const pick = sessionId ? ["--resume", sessionId] : ["--continue"];
+    const pick = fresh ? [] : sessionId ? ["--resume", sessionId] : ["--continue"];
     const command = [env, "claude", ...keptFlags(argv), ...pick].map((a, i) => (i === 0 ? a : quote(a))).join(" ");
 
     // End Claude Code and wait (up to 5s) until it's gone, so only one writes the conversation.
@@ -213,7 +219,8 @@ export default class ClaudeAccount extends View {
         .when(Boolean(this.note), (el) => el.child(div().text_color(this.error ? t.blocked : t.dim).child(this.note)))
         .when(!this.note && this.claude?.working, (el) => el.child(div().text_color(t.working).child("Claude is working: switching stops this reply")))
         .when(!this.note && ready && !this.claude.working && !this.claude.sessionId, (el) => el.child(div().text_color(t.dim).child("Conversation not found: continues the folder's latest")))
-        .when(!this.note && ready && !this.claude.working && Boolean(this.claude.sessionId), (el) => el
+        .when(!this.note && ready && !this.claude.working && this.claude.fresh, (el) => el.child(div().text_color(t.dim).child("Nothing sent yet: starts a new conversation")))
+        .when(!this.note && ready && !this.claude.working && Boolean(this.claude.sessionId) && !this.claude.fresh, (el) => el
           .child(key(`1–${Math.min(accounts.length, 9)}`)).child(div().text_color(t.dim).child("pick"))
           .child(div().w(6)).child(key("esc")).child(div().text_color(t.dim).child("close"))));
   }

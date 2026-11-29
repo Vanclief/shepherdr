@@ -177,7 +177,13 @@ export default class Limits extends View {
     });
   }
 
-  // The account's name and color badge: its initial on its color.
+  // The account's name in a pill of its color, as the pane bar shows it.
+  static pill(t, name, color) {
+    return div().px(7).h(18).flex_none().flex().items_center().rounded(9).bg(`${color}26`)
+      .text_size(11).text_color(color).child(name);
+  }
+
+  // The account's color badge with its initial, for the account menu.
   static badge(t, name, color) {
     return div().size(16).flex_none().flex().items_center().justify_center().rounded(4).bg(`${color}2e`)
       .text_size(10).font_semibold().text_color(color).child(name.slice(0, 1).toUpperCase());
@@ -260,7 +266,7 @@ export default class Limits extends View {
       if (!this.accounts?.[kind]?.[accountName(key)]) return name(provider);
       const a = look(t, this.accounts, kind, accountName(key));
       return h_flex().gap(4).items_center().child(name(provider))
-        .child(Limits.badge(t, a.name, a.color ?? t.muted)).child(div().text_color(t.dim).child(a.name));
+        .child(Limits.pill(t, a.name, a.color ?? t.muted));
     };
 
     // One account per provider; with several, the name opens a menu to pick one.
@@ -283,8 +289,7 @@ export default class Limits extends View {
           props: { menu: { kind, current: key, accounts } },
         }))
         .child(name(provider))
-        .child(Limits.badge(t, shown.label, shown.color))
-        .child(div().text_color(t.dim).child(shown.label))
+        .child(Limits.pill(t, shown.label, shown.color))
         .child(svg("mods/workspace-chrome/chevron-down.svg").size(11).text_color(t.dim));
       return group(provider, header, kind);
     };

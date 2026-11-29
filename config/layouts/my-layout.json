@@ -182,7 +182,7 @@
                 "mod": "status"
               },
               "size": {
-                "weight": 1
+                "weight": 2
               }
             },
             {
@@ -192,7 +192,7 @@
                 "mod": "limits"
               },
               "size": {
-                "weight": 1
+                "weight": 3
               }
             },
             {
