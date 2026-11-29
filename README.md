@@ -5,18 +5,7 @@ agents (Claude Code, Codex, Antigravity) at once: see their plan limits, how
 much each account is really used, the PRs of the repo you're in, and
 notifications that say which conversation finished.
 
-<table>
-  <tr>
-    <td valign="top" width="50%"><img src="docs/usage.png" alt="Usage panel: limits and tokens per account"></td>
-    <td valign="top" width="50%"><img src="docs/prs.png" alt="Pull requests panel"></td>
-  </tr>
-  <tr>
-    <td align="center"><b>Usage</b>: limits and tokens per account</td>
-    <td align="center"><b>PRs</b>: the open pull requests of the repo you're in</td>
-  </tr>
-</table>
-
-![Status bar: machine stats and plan limits](docs/status-bar.png)
+![Herdr with the Usage panel, the PRs and Usage buttons, and plan limits in the status bar](docs/screenshot.jpg)
 
 ## What's inside
 
@@ -125,6 +114,8 @@ for the default account. Use on other computers counts in an account's limits
 but not in its tokens.
 
 ### prs
+
+<img src="docs/prs.png" alt="Pull requests panel" width="400">
 
 Runs `gh pr list` in the focused pane's folder (on the machine its space is
 on), every minute and when you change folder. The dot is the checks: red
