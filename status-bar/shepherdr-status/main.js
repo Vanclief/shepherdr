@@ -50,10 +50,11 @@ printf '{"cpu":%s,"gpu":%s,"used":%s,"total":%s,"swap":"%s"}\\n' "\${cpu:-null}"
 //   it, unless it's on power with an external display).
 // - Linux: `systemd-inhibit --what=idle:sleep`.
 const MODES = [
-  { id: "on", label: "On", about: "Keep this computer awake continuously" },
-  { id: "agent", label: "Agent", about: "Stay awake while an agent is working" },
-  { id: "off", label: "Off", about: "Allow normal system sleep behavior" },
+  { id: "on", label: "On", about: "Keep this computer awake continuously", icon: "cup" },
+  { id: "agent", label: "Agent", about: "Stay awake while an agent is working", icon: "bot" },
+  { id: "off", label: "Off", about: "Allow normal system sleep behavior", icon: "moon" },
 ];
+const YELLOW = "#e8c547";
 const LOCK_S = 90;
 const RENEW_MS = 60_000;
 // Starts a lock in the background and prints its pid.
@@ -142,7 +143,7 @@ export default class Status extends View {
     if (this.locks?.length) this.release();
   }
 
-  // The cup: the keep-awake mode, yellow while it keeps this computer awake.
+  // The cup: the keep-awake mode, in a yellow pill while it keeps this computer awake.
   cup(t) {
     const m = awakeMode();
     const n = workingHere();
@@ -150,32 +151,41 @@ export default class Status extends View {
       : m === "off" ? "This computer sleeps as usual"
       : n ? `Keeping this computer awake while ${n === 1 ? "an agent works" : `${n} agents work`}`
       : "Keeps this computer awake while an agent works (none is now)";
-    return h_flex().id("awake").gap(5).px(5).ml(-5).h(20).rounded(5).items_center().cursor_pointer()
-      .text_color(this.held ? t.foreground : t.muted)
-      .hover((el) => el.bg(t.hover))
+    const on = this.held;
+    return h_flex().id("awake").gap(5).px(7).ml(-7).h(20).rounded(10).items_center().cursor_pointer()
+      .when(on, (el) => el.bg(`${YELLOW}1f`)).text_color(on ? YELLOW : t.muted)
+      .hover((el) => el.bg(on ? `${YELLOW}33` : t.hover))
       .tooltip(tip)
-      .on_click(() => openOverlay({ mod: "shepherdr-status", kind: "popup", width: 300, height: 40 + MODES.length * 44, props: { menu: true } }))
-      .child(svg("mods/shepherdr-status/cup.svg").size(13).text_color(this.held ? t.ansi3 ?? t.accent : t.muted))
+      .on_click(() => openOverlay({ mod: "shepherdr-status", kind: "popup", width: 300, height: 206, props: { menu: true } }))
+      .child(svg("mods/shepherdr-status/cup.svg").size(13))
       .child(MODES.find((x) => x.id === m).label);
   }
 
-  // The keep-awake menu: the three modes, the current one checked.
+  // The keep-awake menu: each mode with its icon, the current one checked.
   menu(t) {
     const m = awakeMode();
-    return v_flex().w_full().p(5).bg(t.popover).text_size(11.8)
-      .child(div().px(8).pt(4).pb(6).text_size(11).text_color(t.dim).child("Keep computer awake"))
-      .children(MODES.map((x) => h_flex()
-        .id(`awake-${x.id}`).h(40).px(8).gap(8).items_center().rounded(7).cursor_pointer()
-        .when(x.id === m, (el) => el.bg(t.selected))
-        .hover((el) => el.bg(t.hover))
-        .on_click(() => {
-          setShared("awake.mode", x.id);
-          closeOverlay(props().overlay);
-        })
-        .child(v_flex().flex_1().gap(2)
-          .child(div().text_size(12.8).text_color(t.foreground).child(x.label))
-          .child(div().text_color(t.dim).child(x.about)))
-        .when(x.id === m, (el) => el.child(svg("mods/workspace-chrome/check.svg").size(13).text_color(t.foreground)))));
+    return v_flex().size_full().p(6).gap(2).bg(t.popover)
+      .child(h_flex().px(8).pt(4).pb(6).gap(6).items_center().text_size(11).font_medium().text_color(t.dim)
+        .child("Keep computer awake"))
+      .children(MODES.map((x) => {
+        const current = x.id === m;
+        const tint = x.id === "off" ? t.muted : YELLOW;
+        return h_flex()
+          .id(`awake-${x.id}`).h(50).px(8).gap(10).items_center().rounded(8).cursor_pointer()
+          .when(current, (el) => el.bg(t.selected))
+          .hover((el) => el.bg(t.hover))
+          .on_click(() => {
+            setShared("awake.mode", x.id);
+            closeOverlay(props().overlay);
+          })
+          .child(div().size(30).flex_none().flex().items_center().justify_center().rounded(7)
+            .bg(`${tint}1f`).text_color(tint)
+            .child(svg(`mods/shepherdr-status/${x.icon}.svg`).size(15)))
+          .child(v_flex().flex_1().min_w(0).gap(1)
+            .child(div().text_size(12.8).font_medium().text_color(t.foreground).child(x.label))
+            .child(div().text_size(11.2).truncate().text_color(t.dim).child(x.about)))
+          .when(current, (el) => el.child(svg("mods/workspace-chrome/check.svg").size(13).flex_none().text_color(t.foreground)));
+      }));
   }
 
   render() {
