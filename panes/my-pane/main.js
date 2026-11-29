@@ -38,7 +38,22 @@ function folder(cwd) {
 
 // ~/.claude-emma is "emma"; ~/.claude (or no CLAUDE_CONFIG_DIR) is "main", as in the usage panel.
 const accountName = (dir) => dir?.match(/\/\.claude-([^/]+)\/?$/)?.[1] ?? "main";
-const tone = (t, left) => (left <= 10 ? "#f05252" : left <= 25 ? "#f2903d" : left <= 50 ? "#e8c547" : t.done);
+const GREEN = "#4ec27a", YELLOW = "#e8c547", ORANGE = "#f2903d", RED = "#f05252";
+// More effort, redder.
+const EFFORT = { low: GREEN, medium: YELLOW, high: ORANGE, xhigh: "#f26a45", max: RED };
+
+// How used the context is, by tokens rather than by share of the window: models
+// read long contexts worse well before their window is full (RULER, NoLiMa,
+// Chroma's "Context Rot"). Most hold up to about 100k tokens, slip after it and
+// are clearly worse past 200k, so the steps are 100k, 150k and 200k, wherever
+// the window ends. A small window also steps at half, three quarters and 90%.
+const STEPS = [100_000, 150_000, 200_000];
+function contextTone(tokens, window) {
+  const share = window ? tokens / window : 0;
+  const level = Math.max(STEPS.filter((n) => tokens >= n).length, [0.5, 0.75, 0.9].filter((n) => share >= n).length);
+  return [GREEN, YELLOW, ORANGE, RED][level];
+}
+const fmt = (n) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
 
 export default class Pane extends View {
   init(_props, cx) {
@@ -83,21 +98,23 @@ export default class Pane extends View {
       .child(svg(`mods/my-pane/${icon}.svg`).size(14));
   }
 
-  // Model and effort, context left as a bar and a number, then the account.
+  // Model, effort, the context used (a bar that fills up to 200k tokens, where it
+  // turns red, and the tokens and share of the window), then the account.
   info(t) {
     const c = this.claude;
     if (!c) return null;
-    const left = typeof c.context === "number" ? Math.round(c.context) : null;
+    const tokens = typeof c.tokens === "number" ? c.tokens : null;
+    const color = tokens == null ? null : contextTone(tokens, c.window);
     const tint = t.ansi3 ?? t.accent;
     return h_flex().flex_none().gap(10).items_center()
-      .when(Boolean(c.model), (el) => el.child(h_flex().gap(5).items_center()
-        .child(div().text_color(t.foreground).child(c.model))
-        .when(Boolean(c.effort), (el) => el.child(div().text_color(t.dim).child(c.effort)))))
-      .when(left != null, (el) => el.child(h_flex().gap(6).items_center()
+      .when(Boolean(c.model), (el) => el.child(div().text_color(t.foreground).child(c.model)))
+      .when(Boolean(c.effort), (el) => el.child(div().px(6).h(18).flex().items_center().rounded(5)
+        .bg(`${EFFORT[c.effort] ?? t.dim}26`).text_size(11).text_color(EFFORT[c.effort] ?? t.dim).child(c.effort)))
+      .when(tokens != null, (el) => el.child(h_flex().gap(6).items_center()
         .child(div().w(44).h(5).rounded(3).bg(t.border)
-          .child(div().h_full().rounded(3).bg(tone(t, left)).w(`${Math.max(2, Math.min(100, left))}%`)))
-        .child(div().text_color(tone(t, left)).child(`${left}%`))
-        .child(div().text_color(t.dim).child("context"))))
+          .child(div().h_full().rounded(3).bg(color).w(`${Math.max(4, Math.min(100, (tokens / STEPS[2]) * 100))}%`)))
+        .child(div().text_color(color).child(fmt(tokens)))
+        .when(Boolean(c.window), (el) => el.child(div().text_color(t.dim).child(`${Math.round((tokens / c.window) * 100)}% of ${fmt(c.window)}`)))))
       .child(div().px(7).h(18).flex().items_center().rounded(9).bg(`${tint}26`).text_size(11).text_color(tint)
         .child(accountName(c.account)));
   }

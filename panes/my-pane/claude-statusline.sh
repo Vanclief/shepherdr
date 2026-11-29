@@ -1,5 +1,5 @@
 #!/bin/sh
-# Keeps what Claude Code's status line gets (model, effort, context left) and
+# Keeps what Claude Code's status line gets (model, effort, context) and
 # the account it runs on, per Herdr terminal, for the my-pane bar:
 # ~/.cache/herdr-claude/<terminal>.json. Call it from your status line command
 # with the payload on stdin:
@@ -14,7 +14,8 @@ out="$dir/$HC_TERMINAL_ID.json"
 printf '%s' "$input" | jq -c --arg account "${CLAUDE_CONFIG_DIR:-}" '{
   model: .model.display_name,
   effort: .effort.level,
-  context: .context_window.remaining_percentage,
+  tokens: ((.context_window.current_usage // {}) | (.input_tokens // 0) + (.cache_creation_input_tokens // 0) + (.cache_read_input_tokens // 0)),
+  window: .context_window.context_window_size,
   account: $account
 }' >"$out.tmp"
 mv "$out.tmp" "$out"

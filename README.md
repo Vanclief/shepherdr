@@ -151,8 +151,11 @@ copy, it doesn't get Herdr's later changes to the tab bar.
 
 ### my-pane
 
-The pane bar, with Claude Code's model, effort, context left (a bar that turns
-yellow, orange and red as it fills) and the account on the right. Claude Code
+The pane bar, with Claude Code's model, effort (green for low up to red for
+max), context used and account on the right. The context turns yellow at 100k
+tokens, orange at 150k and red at 200k, whatever the window: models read long
+contexts worse well before their window is full (see RULER, NoLiMa and Chroma's
+"Context Rot"). A small window also turns at half, three quarters and 90%. Claude Code
 only tells its status line command these, so that command has to pass them on.
 In the script your `statusLine` runs, add:
 
