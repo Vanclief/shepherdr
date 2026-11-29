@@ -1,21 +1,24 @@
-// Herdr's toast, except an agent's "<space> / <tab>" line names the tab the
-// way the tab bar does (the agent's live title) instead of its number.
+// Herdr's toast, except an agent's notification leads with its conversation's
+// title, with the machine, space and "<Agent> finished" underneath.
 
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { props, closeOverlay, run, theme, agents } from "herdr";
+import { props, closeOverlay, run, theme, agents, spaces } from "herdr";
 
 // Same as the tabs and agents mods: drops a status glyph, keeps a leading bracket or quote.
 const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, "").replace(/^\[ [!.] \] /, "").trim();
 
-// Herdr says "~ / 3" for an agent in an unnamed tab: the tab's position.
-function tabLine(body) {
-  const inTab = agents().filter((a) => `${a.space_name} / ${a.tab_name}` === body);
-  if (inTab.length === 0) return body;
+// Herdr's agent toasts say "<Agent> finished" over "<space> / <tab>".
+function agentToast(p) {
+  const inTab = agents().filter((a) => `${a.space_name} / ${a.tab_name}` === p.body);
+  if (inTab.length === 0) return p;
   const a = inTab.find((x) => x.status === "done" || x.status === "blocked") ?? inTab[0];
-  const unnamed = a.tab_name === String(a.tab_index);
-  const title = a.pane_name ?? clean(a.title);
-  return unnamed && title ? `${a.space_name} / ${title}` : body;
+  const named = a.tab_name !== String(a.tab_index);
+  const title = clean(a.title);
+  const conversation = (title && title !== a.program?.name ? title : null) ?? a.pane_name ?? (named ? a.tab_name : null);
+  if (!conversation) return p;
+  const machine = spaces().find((s) => s.id === a.space)?.machine ?? "This computer";
+  return { ...p, title: conversation, body: [machine, a.space_name, p.title].join(" · ") };
 }
 
 const DOT = { error: "blocked", warning: "working", success: "done", info: "accent" };
@@ -24,7 +27,7 @@ export default class Toast extends View {
   render(cx) {
     const t = theme();
     const raw = props() ?? {};
-    const p = { ...raw, body: raw.body ? tabLine(raw.body) : raw.body };
+    const p = raw.body ? agentToast(raw) : raw;
     const login = /^([a-z0-9][a-z0-9_.-]{0,31}) needs login; run hc machine login \1$/.exec(p.body ?? "");
     const command = login ? `hc machine login ${login[1]}` : null;
     const text = (value) => p.fitHeight

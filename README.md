@@ -7,7 +7,7 @@ My mods for the [Herdr](https://herdr.dev) desktop app, grouped by where they li
 | `status-bar/` | `limits` | Plan limits for Codex, Antigravity (Gemini pools) and Claude Code, with bars that turn yellow, orange and red, and the time until each window resets. With several accounts, click the provider name to pick one from a menu. |
 | `status-bar/` | `status` | The machine the shown space is on with its CPU, RAM and GPU use (macOS or Linux, nothing to install there), the branch, and how many agents need you |
 | `sidebar/` | `my-agents` | The Agents panel, in grouped or priority views |
-| `overlays/` | `my-toast` | Notifications, naming an agent's unnamed tab by its title (as the tab bar does) instead of its number. Set `"toast": "my-toast"` at the layout's root |
+| `overlays/` | `my-toast` | Notifications that lead with the agent's conversation title, with the machine, space and agent underneath. Set `"toast": "my-toast"` at the layout's root |
 | `overlays/` | `claude-account` | Switches the focused Claude Code to another account and back into the same conversation (`ctrl-s a`, or "Switch Claude account" in the palette) |
 | `keys/` | `prefix` | tmux-style prefix: `ctrl-s`, then a key |
 | `panes/` | `auto-width` | Keeps each terminal about 1000px wide and widens the tab before `cmd-d` splits it |
