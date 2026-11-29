@@ -42,18 +42,18 @@ const GREEN = "#4ec27a", YELLOW = "#e8c547", ORANGE = "#f2903d", RED = "#f05252"
 // More effort, redder.
 const EFFORT = { low: GREEN, medium: YELLOW, high: ORANGE, xhigh: "#f26a45", max: RED };
 
-// Context left, from 100% down to 0%, out of the context a model reads well
-// rather than its whole window: models read long contexts worse well before the
+// The % is the window left, as Claude Code shows it. The color is how well the
+// model still reads that much: models read long contexts worse well before the
 // window is full (RULER, NoLiMa, Chroma's "Context Rot"). Most hold up to about
-// 100k tokens and are clearly worse past 200k, so 0% is 200k tokens, or the
-// window if it is smaller. Then green above half, yellow, orange under a
-// quarter, red under a tenth.
-const GOOD = 200_000;
-function contextLeft(tokens, window) {
-  const budget = Math.min(GOOD, window || GOOD);
-  return Math.max(0, Math.round(100 * (1 - tokens / budget)));
+// 100k tokens and are clearly worse past 200k, so it turns yellow at 100k,
+// orange at 150k and red at 200k tokens, whatever the window. A small window
+// also turns at half, three quarters and 90% used.
+const STEPS = [100_000, 150_000, 200_000];
+function contextTone(tokens, window) {
+  const share = window ? tokens / window : 0;
+  const level = Math.max(STEPS.filter((n) => tokens >= n).length, [0.5, 0.75, 0.9].filter((n) => share >= n).length);
+  return [GREEN, YELLOW, ORANGE, RED][level];
 }
-const leftTone = (left) => (left > 50 ? GREEN : left > 25 ? YELLOW : left > 10 ? ORANGE : RED);
 const fmt = (n) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
 
 export default class Pane extends View {
@@ -105,14 +105,14 @@ export default class Pane extends View {
     const c = this.claude;
     if (!c) return null;
     const tokens = typeof c.tokens === "number" ? c.tokens : null;
-    const left = tokens == null ? null : contextLeft(tokens, c.window);
-    const color = left == null ? null : leftTone(left);
+    const left = tokens == null || !c.window ? null : Math.max(0, Math.round(100 * (1 - tokens / c.window)));
+    const color = left == null ? null : contextTone(tokens, c.window);
     const tint = t.ansi3 ?? t.accent;
     return h_flex().flex_none().gap(10).items_center()
       .when(Boolean(c.model), (el) => el.child(div().text_color(t.foreground).child(c.model)))
       .when(Boolean(c.effort), (el) => el.child(div().px(6).h(18).flex().items_center().rounded(5)
         .bg(`${EFFORT[c.effort] ?? t.dim}26`).text_size(11).text_color(EFFORT[c.effort] ?? t.dim).child(c.effort)))
-      .when(tokens != null, (el) => el.child(h_flex().gap(6).items_center()
+      .when(left != null, (el) => el.child(h_flex().gap(6).items_center()
         .child(div().w(44).h(5).rounded(3).bg(t.border)
           .child(div().h_full().rounded(3).bg(color).w(`${Math.max(4, left)}%`)))
         .child(div().text_color(color).child(`${left}%`))
