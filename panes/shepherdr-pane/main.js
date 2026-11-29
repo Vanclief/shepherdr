@@ -7,7 +7,7 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { panes, props, run, theme, home, appHome, layout, readTextFile, checking } from "herdr";
+import { panes, props, run, theme, home, appHome, layout, readTextFile, exec, checking } from "herdr";
 
 // Match the first visible tab frame, including the active child of a stack.
 function paneFrame(node) {
@@ -35,6 +35,10 @@ function folder(cwd) {
   const h = home();
   return cwd === h ? "~" : cwd.startsWith(h + "/") ? "~" + cwd.slice(h.length) : cwd;
 }
+
+// The repo a git folder (git's common dir) belongs to: ~/x/.git and ~/x.git are "x".
+const base = (path) => path.slice(path.lastIndexOf("/") + 1);
+const repoName = (common) => (common.endsWith("/.git") ? base(common.slice(0, -5)) : base(common).replace(/\.git$/, ""));
 
 // ~/.claude-emma is "emma"; ~/.claude (or no CLAUDE_CONFIG_DIR) is "main", as in the usage panel.
 const accountName = (dir) => dir?.match(/\/\.claude-([^/]+)\/?$/)?.[1] ?? "main";
@@ -71,6 +75,7 @@ export default class Pane extends View {
   init(_props, cx) {
     this.hovered = false;
     this.claude = null;
+    this.trees = {}; // folder -> the repo it's a worktree of, or null when it isn't one
     if (checking()) return;
     this.read(cx);
     cx.timer.every(2000, (cx) => this.read(cx));
@@ -83,6 +88,7 @@ export default class Pane extends View {
   // Claude's latest status line, for Claude Code panes on this computer.
   read(cx) {
     const p = this.me();
+    if (p?.branch && p.cwd) this.findTree(p, cx);
     if (p?.app !== "claude-code" || !p.terminal || p.terminal.includes("/")) {
       if (this.claude) { this.claude = null; cx.notify(); }
       return;
@@ -97,6 +103,35 @@ export default class Pane extends View {
       try { this.claude = text ? JSON.parse(text) : null; } catch { this.claude = null; }
       cx.notify();
     });
+  }
+
+  // Whether the pane's folder is a git worktree, and of which repo: asked once
+  // per folder (on the pane's machine), since that doesn't change.
+  findTree(p, cx) {
+    const on = p.pane.includes("/") ? p.pane.split("/")[0] : null;
+    const key = JSON.stringify([on, p.cwd]);
+    if (key in this.trees) return;
+    this.trees[key] = null;
+    cx.spawn(async (cx) => {
+      const r = await exec("git", ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], { cwd: p.cwd, on }).catch(() => null);
+      if (r?.code !== 0) return;
+      const [top, common] = r.stdout.trim().split("\n");
+      if (!top || !common || common === `${top}/.git`) return;
+      this.trees[key] = repoName(common);
+      cx.notify();
+    });
+  }
+
+  // The branch, and for a worktree the repo instead of its long folder.
+  place(t, p) {
+    const on = p.pane.includes("/") ? p.pane.split("/")[0] : null;
+    const repo = this.trees[JSON.stringify([on, p.cwd])];
+    const where = div().flex_1().min_w(0).truncate().text_color(t.dim).child(repo ? `worktree of ${repo}` : folder(p.cwd));
+    if (!p.branch) return [where];
+    const branch = h_flex().flex_none().max_w(320).gap(4).items_center().text_color(repo ? t.ansi5 ?? t.accent : t.ansi4 ?? t.accent)
+      .child(svg("mods/workspace-chrome/git-branch.svg").size(12).flex_none())
+      .child(div().min_w(0).truncate().child(p.branch));
+    return [branch, where];
   }
 
   button(t, id, icon, command, args) {
@@ -161,7 +196,7 @@ export default class Pane extends View {
       .on_click(() => run("pane.focus", { pane }))
       .when(Boolean(pic), (el) => el.child(pic))
       .child(div().flex_none().truncate().max_w(260).font_medium().text_color(t.foreground).child(name))
-      .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(folder(p.cwd)))
+      .children(this.place(t, p))
       .when(Boolean(info), (el) => el.child(info))
       .when(st === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
       .when(st === "blocked", el => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("Needs you")))
