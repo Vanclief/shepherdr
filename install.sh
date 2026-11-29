@@ -1,7 +1,8 @@
 #!/bin/sh
 # Links every mod in this repo (<area>/<mod>/mod.json) into Herdr's mods
-# folder, and config/ into Herdr's config folder, and sets up hot reload
-# through watchman. Safe to run again.
+# folder and sets up hot reload through watchman. With --config it also links
+# config/ (my own keys, settings and layout) into Herdr's config folder.
+# Safe to run again.
 set -eu
 repo=$(cd "$(dirname "$0")" && pwd)
 mods="$HOME/.config/herdr-app/mods"
@@ -22,10 +23,10 @@ for json in "$repo"/*/*/mod.json; do
   echo "linked $name -> ${dir#"$repo"/}"
 done
 
-# My Herdr config (config/<path> -> ~/.config/herdr-app/<path>). A file Herdr
-# made before is kept beside it as <path>.orig.
+# With --config, my own Herdr config too (config/<path> ->
+# ~/.config/herdr-app/<path>). A file Herdr made before is kept as <path>.orig.
 app="$HOME/.config/herdr-app"
-for src in "$repo"/config/*.json "$repo"/config/*/*.json; do
+if [ "${1:-}" = "--config" ]; then for src in "$repo"/config/*.json "$repo"/config/*/*.json; do
   [ -f "$src" ] || continue
   rel=${src#"$repo"/config/}
   link="$app/$rel"
@@ -33,7 +34,7 @@ for src in "$repo"/config/*.json "$repo"/config/*/*.json; do
   if [ -e "$link" ] && [ ! -L "$link" ]; then mv "$link" "$link.orig"; fi
   ln -sfn "$src" "$link"
   echo "linked $rel -> config/$rel"
-done
+done; fi
 
 if command -v watchman >/dev/null 2>&1; then
   watchman watch "$repo" >/dev/null

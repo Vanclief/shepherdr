@@ -4,7 +4,7 @@
 // can see which account has room left and which ones you really use.
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { exec, appHome, theme, checking, shared } from "herdr";
+import { exec, appHome, theme, checking, shared, props } from "herdr";
 
 const PROVIDERS = [["claude", "Claude", "ansi3", "claude"], ["antigravity", "Antigravity", "accent", "agy"], ["codex", "Codex", "ansi6", "codex"]];
 const PERIODS = [["today", "Today"], ["week", "7 days"], ["month", "30 days"], ["all", "All time"]];
@@ -28,7 +28,10 @@ export default class Usage extends View {
     this.note = null;
     this.loading = false;
     this.period = localStorage.getItem("period") ?? "week";
-    if (checking()) return;
+    // props().demo = { usage, readings }: made-up data for screenshots.
+    this.demo = props()?.demo ?? null;
+    if (this.demo) this.usage = this.demo.usage;
+    if (checking() || this.demo) return;
     this.load(cx);
     cx.timer.every(5 * 60_000, (cx) => this.load(cx));
   }
@@ -53,7 +56,7 @@ export default class Usage extends View {
 
   render() {
     const t = theme();
-    const readings = shared("limits.readings") ?? {};
+    const readings = this.demo?.readings ?? shared("limits.readings") ?? {};
     const now = Date.now() / 1000;
     const period = this.period;
 
@@ -127,7 +130,7 @@ export default class Usage extends View {
         }));
     };
 
-    return v_flex().id("usage").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground)
+    return v_flex().id("usage").size_full().when(Boolean(this.demo), (el) => el.w(400).h(1040)).min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground)
       .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
         .child(div().font_semibold().text_size(13).child("Usage"))
         .child(div().flex_1())

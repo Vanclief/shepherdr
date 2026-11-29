@@ -3,12 +3,14 @@
 // comes first. Click one to open it in the browser.
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, Scrollbar } from "gpui-base";
-import { spaces, panes, focused, exec, theme, checking } from "herdr";
+import { spaces, panes, focused, exec, theme, checking, props } from "herdr";
 
 const FIELDS = "number,title,author,headRefName,isDraft,reviewDecision,statusCheckRollup,url,updatedAt";
 
 // The folder Herdr's Changes panel follows: the focused pane's, else the space's.
 function location() {
+  // props().folder: a fixed folder, for screenshots.
+  if (props()?.folder) return { cwd: props().folder, on: null };
   const space = spaces().find((s) => s.active), f = focused();
   const pane = f?.pane ? panes().find((p) => p.pane === f.pane) : null;
   const on = f?.pane === null ? (f.terminal?.includes("/") ? f.terminal.split("/")[0] : null) : space?.machine ?? null;
@@ -100,7 +102,7 @@ export default class Prs extends View {
           .when(Boolean(review), (el) => el.child(div().flex_none().text_color(review[1]).child(review[0]))));
     };
 
-    return v_flex().id("prs").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground)
+    return v_flex().id("prs").size_full().when(Boolean(props()?.folder), (el) => el.w(400).h(760)).min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground)
       .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
         .child(div().font_semibold().text_size(13).child("Pull requests"))
         .when(this.prs.length > 0, (el) => el.child(div().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(String(this.prs.length))))

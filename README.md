@@ -1,38 +1,145 @@
 # shepherdr
 
-My mods for the [Herdr](https://herdr.dev) desktop app, grouped by where they live in the window.
+Mods for the [Herdr](https://herdr.dev) desktop app, for running many coding
+agents (Claude Code, Codex, Antigravity) at once: see their plan limits, how
+much each account is really used, the PRs of the repo you're in, and
+notifications that say which conversation finished.
 
-| Area | Mod | What it does |
+<table>
+  <tr>
+    <td valign="top" width="50%"><img src="docs/usage.png" alt="Usage panel: limits and tokens per account"></td>
+    <td valign="top" width="50%"><img src="docs/prs.png" alt="Pull requests panel"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Usage</b>: limits and tokens per account</td>
+    <td align="center"><b>PRs</b>: the open pull requests of the repo you're in</td>
+  </tr>
+</table>
+
+![Status bar: machine stats and plan limits](docs/status-bar.png)
+
+## What's inside
+
+| Mod | Where | What it does |
 | --- | --- | --- |
-| `status-bar/` | `limits` | Plan limits for Codex, Antigravity (Gemini pools) and Claude Code, with bars that turn yellow, orange and red, and the time until each window resets. With several accounts, click the provider name to pick one from a menu. |
-| `status-bar/` | `status` | The machine the shown space is on with its CPU, RAM and GPU use (macOS or Linux, nothing to install there), the branch, and how many agents need you |
-| `sidebar/` | `my-agents` | The Agents panel, in grouped or priority views |
-| `panels/` | `prs` | The open pull requests of the repo the focused pane is in, with checks, review state and your branch's first; click one to open it. Add `{ "id": "prs", "type": "block", "content": { "mod": "prs" } }` to the layout's `panel-body` stack; the PRs button in `my-tabs` or `ctrl-s g` shows or hides it. Needs `gh` |
-| `panels/` | `usage` | Every Claude, Antigravity and Codex account: its plan limits (each window, how full, when it resets, as the `limits` bar last read them) and the tokens it used today, in 7 or 30 days or all time, with the last 14 days as bars. Tokens come from this computer's logs (`usage.py`, needs `python3`; the first run takes about half a minute). Claude replies count for the account whose prompt history holds their session; headless `claude -p` runs leave none and count for main. Add it to `panel-body` like `prs` |
-| `tab-bar/` | `my-tabs` | Herdr's tab bar with PRs and Usage buttons next to Files and Changes. Point the layout's `tabs` block at it |
-| `overlays/` | `my-toast` | Notifications that lead with the agent's conversation title, then the machine and space, then the agent. Set `"toast": "my-toast"` at the layout's root |
-| `overlays/` | `claude-account` | Switches the focused Claude Code to another account and back into the same conversation (`ctrl-s a`, or "Switch Claude account" in the palette) |
-| `keys/` | `prefix` | tmux-style prefix: `ctrl-s`, then a key |
-| `panes/` | `auto-width` | Keeps each terminal about 1000px wide and widens the tab before `cmd-d` splits it |
+| [`usage`](#usage) | side panel | Every Claude, Antigravity and Codex account: each limit window (how full, when it resets) and the tokens it used today, in 7 or 30 days or all time, with the last 14 days as bars. Tells you which account has room and which ones you really use. |
+| [`prs`](#prs) | side panel | The open pull requests of the repo the focused pane is in: checks, review state, your branch's PR first. Click one to open it. |
+| [`my-tabs`](#my-tabs) | tab bar | Herdr's tab bar with **PRs** and **Usage** buttons next to Files and Changes. |
+| [`limits`](#limits) | status bar | Plan limits for Claude Code, Antigravity and Codex: bars that turn yellow, orange and red, and the time until each window resets. With several accounts, click the provider to pick which one it shows. |
+| `status` | status bar | The machine the shown space is on, with its CPU, RAM and GPU use (macOS or Linux, nothing to install there), the branch, and how many agents need you. |
+| [`my-toast`](#my-toast) | notifications | Notifications that lead with the conversation's title, then the machine and space, then the agent. |
+| `my-agents` | sidebar | Herdr's Agents panel, in grouped or priority views. |
+| [`claude-account`](#claude-account) | popup | Moves the focused Claude Code conversation to another account (when one runs out), back into the same conversation. |
+| `auto-width` | panes | Keeps each terminal about 1000px wide and widens the tab before a split. |
+| [`prefix`](#optional-tmux--vim-keys) | keys | Optional: tmux-style `ctrl-s` prefix with vim-style moves. |
 
 ## Install
 
+Needs Herdr, and for some mods: [`gh`](https://cli.github.com) (logged in)
+for `prs`, `python3` for `usage`, `jq` for Antigravity limits.
+[`watchman`](https://facebook.github.io/watchman/) is optional and gives
+hot reload while you edit the mods.
+
 ```sh
-./install.sh
+git clone https://github.com/Vanclief/shepherdr ~/shepherdr
+cd ~/shepherdr && ./install.sh
 ```
 
-This links each `<area>/<mod>` into `~/.config/herdr-app/mods/<mod>`, and `config/` (below) into `~/.config/herdr-app`. Herdr's
-watcher doesn't follow those links, so the script also sets a watchman trigger
-that runs `reload.sh` on save, which touches the link so Herdr hot-reloads the mod.
-Without watchman, run `touch -h ~/.config/herdr-app/mods/<mod>` after editing.
+`install.sh` links each mod into `~/.config/herdr-app/mods/` and changes
+nothing else. Then place the mods in your layout (below). An agent can do the
+whole thing: point it at this README.
 
-My Herdr config lives in `config/`: `keys.json`, `settings.json`, my layout
-(`layouts/my-layout.json`, which places these mods) and theme. `install.sh`
-links each into `~/.config/herdr-app/` (keeping any file Herdr made there as
-`<file>.orig`), so Herdr's own changes (zoom, settings screen) land here too.
-Its state files (`shared.json`, `view.json`, `layouts/.state/`) stay out.
+### Place the mods in your layout
 
-## limits
+Herdr's shipped layouts are read-only, so work on a copy:
+
+```sh
+herdr-app do layout.clone '{"name":"main","as":"my-layout"}'
+```
+
+Then edit `~/.config/herdr-app/layouts/my-layout.json`. Herdr applies each save
+live; if it rejects one, it says why in `my-layout.error`. Take what you want:
+
+- **Tab bar with PRs and Usage buttons:** set the `tabs` block's content to
+  `{ "mod": "my-tabs" }`.
+- **PRs and Usage panels:** add two children to the `panel-body` stack, next to
+  `files` and `changes`:
+  ```json
+  { "id": "prs", "type": "block", "content": { "mod": "prs" } },
+  { "id": "usage", "type": "block", "content": { "mod": "usage" } }
+  ```
+- **Status bar with limits:** replace the `status` block (the one with
+  `workspace-status`) with this row:
+  ```json
+  { "id": "status-row", "type": "row", "size": { "px": 28 }, "resizable": false, "children": [
+    { "id": "status", "type": "block", "size": { "weight": 1 }, "content": { "mod": "status" } },
+    { "id": "limits", "type": "block", "size": { "weight": 1 }, "content": { "mod": "limits" } },
+    { "id": "auto-width", "type": "block", "size": { "px": 1 }, "content": { "mod": "auto-width" } }
+  ] }
+  ```
+  `auto-width` draws nothing; it only needs to be somewhere in the layout. Leave
+  it out if you don't want it.
+- **Notifications:** add `"toast": "my-toast"` at the layout's root.
+- **Agents panel:** set the `agents` block's content to `{ "mod": "my-agents" }`.
+
+Usage reads the limits the status bar publishes, so add `limits` too if you
+add `usage`.
+
+### Optional: tmux / vim keys
+
+For tmux and vim hands. Add to the `"global"` section of
+`~/.config/herdr-app/keys.json`:
+
+```json
+"ctrl-s": "mod.open:prefix",
+"cmd-d": "auto-width.split-right"
+```
+
+`ctrl-s` opens a bar of one-key actions, like a tmux prefix:
+
+![The ctrl-s prefix bar](docs/prefix.png)
+
+`h` `j` `k` `l` move between panes and spaces, `n` / `p` change tabs, `%` and `"`
+split like tmux, `z` zooms, `a` switches the Claude account, `g` shows the
+PRs panel. `cmd-d` splits right through `auto-width`, so the new pane doesn't
+squeeze the first one. Neither is needed for the mods to work.
+
+## The mods
+
+### usage
+
+One card per account, grouped by provider (screenshot at the top). The top
+half is the account's limits, read by the `limits` status bar. The bottom half
+is the tokens it used in the period you pick (Today, 7 days, 30 days, All
+time), split into input (new input and cache writes), cache reads and output,
+and the share of that provider's use. The account the status bar shows is
+marked **in bar**.
+
+Tokens come from the logs on this computer, read by `usage.py`: Claude Code's
+`~/.claude*/projects`, Codex's `~/.codex*/sessions`, Antigravity's
+`~/.gemini/antigravity-cli/brain`. The first run takes about half a minute;
+after that it only reads files that changed. Claude accounts usually share
+one conversations folder, so a reply counts for the account whose prompt
+history holds its conversation; headless `claude -p` runs leave none and count
+for the default account. Use on other computers counts in an account's limits
+but not in its tokens.
+
+### prs
+
+Runs `gh pr list` in the focused pane's folder (on the machine its space is
+on), every minute and when you change folder. The dot is the checks: red
+failing, blue running, green passing, gray none. The PR for your current branch
+comes first. Open it with the **PRs** button or `ctrl-s g`.
+
+### my-tabs
+
+<img src="docs/tab-bar.png" alt="PRs and Usage buttons in the tab bar" width="280">
+
+A copy of Herdr's tab bar (`tabs` 0.1.18) with the two buttons added. Like
+Files and Changes, the side panel you open is remembered per space. Being a
+copy, it doesn't get Herdr's later changes to the tab bar.
+
+### limits
 
 - **Claude:** `claude-usage.sh [config-dir]` asks Claude Code for its usage
   (the `/usage` data, Fable included). No prompt is sent and no tokens are spent.
@@ -46,7 +153,15 @@ Its state files (`shared.json`, `view.json`, `layouts/.state/`) stay out.
   "statusLine": { "type": "command", "command": "/Users/<you>/.config/herdr-app/mods/limits/agy-statusline.sh" }
   ```
 
-## claude-account
+### my-toast
+
+<img src="docs/toast.png" alt="A notification" width="320">
+
+Herdr's agent notifications say "Claude finished" over "space / tab". This one
+leads with the conversation's title, then the machine (blue) and space, then
+the agent. Other notifications look as before.
+
+### claude-account
 
 Each Claude account is a config folder: `~/.claude` plus `~/.claude-<name>`.
 Add one with `CLAUDE_CONFIG_DIR=~/.claude-<name> claude auth login`, then run
@@ -55,3 +170,18 @@ instructions, settings, skills and the rest from `~/.claude`, so the other
 account can resume the same conversation, and leaves alone whatever the account
 already has. Folder trust stays per account: the first time an account opens a
 folder, Claude Code asks to trust it.
+
+Open it with `ctrl-s a` or "Switch Claude account" in the palette, and pick an
+account: it ends Claude Code in that pane and starts it again on the new
+account, in the same conversation. The status bar follows.
+
+## Editing
+
+Edit a mod here and save: watchman (set up by `install.sh`) runs `reload.sh`,
+which touches the mod's link so Herdr reloads it. Without watchman, run
+`touch -h ~/.config/herdr-app/mods/<mod>`. Check a mod with
+`herdr-app check ~/.config/herdr-app/mods/<mod>`.
+
+`config/` is my own Herdr setup (keys, settings, layout, theme).
+`./install.sh --config` links it into `~/.config/herdr-app` (keeping any
+file there as `<file>.orig`); you probably want your own instead.
