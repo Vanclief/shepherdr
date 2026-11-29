@@ -65,9 +65,9 @@ live; if it rejects one, it says why in `shepherdr.error`. Take what you want:
   `workspace-status`) with this row:
   ```json
   { "id": "status-row", "type": "row", "size": { "px": 28 }, "resizable": false, "children": [
+    { "id": "awake", "type": "block", "size": { "px": 72 }, "content": { "mod": "shepherdr-awake" } },
     { "id": "status", "type": "block", "size": { "weight": 2 }, "content": { "mod": "shepherdr-status" } },
     { "id": "limits", "type": "block", "size": { "weight": 3 }, "content": { "mod": "shepherdr-limits" } },
-    { "id": "awake", "type": "block", "size": { "px": 84 }, "content": { "mod": "shepherdr-awake" } },
     { "id": "auto-width", "type": "block", "size": { "px": 1 }, "content": { "mod": "shepherdr-auto-width" } }
   ] }
   ```
@@ -179,7 +179,7 @@ show the bar without it.
 
 ### shepherdr-awake
 
-Click the cup at the end of the status bar to pick **On** (stay awake),
+Click the cup at the start of the status bar to pick **On** (stay awake),
 **Agent** (stay awake while an agent on this computer is working) or **Off**
 (sleep as usual). The cup turns yellow while it keeps the computer awake. It
 holds a 90-second lock (`caffeinate -i` on macOS, `systemd-inhibit` on Linux)
