@@ -1,6 +1,6 @@
-import { View, div } from "gpui-kit";
-import { h_flex } from "gpui-base";
-import { exec, readTextFile, home, appHome, theme, checking } from "herdr";
+import { View, div, svg } from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
+import { exec, readTextFile, home, appHome, theme, checking, props, shared, setShared, openOverlay, closeOverlay } from "herdr";
 
 // Plan limits for Claude Code, Codex and Antigravity, one gauge per quota pool.
 // A pool's gauge shows its tightest window (the one that runs out first); the
@@ -12,7 +12,7 @@ import { exec, readTextFile, home, appHome, theme, checking } from "herdr";
 //   from the quota agy hands its status line; it moves only while agy runs.
 // Accounts: besides ~/.claude and ~/.codex, every ~/.claude-<name> and
 // ~/.codex-<name> folder (CLAUDE_CONFIG_DIR / CODEX_HOME) is read too. The bar
-// shows one account per provider; click the provider name to switch.
+// shows one account per provider; click the provider name to pick another.
 
 const FILES_MS = 60_000;
 const CLAUDE_MS = 5 * 60_000;
@@ -54,7 +54,8 @@ function duration(seconds) {
 }
 
 function parseClaude(line) {
-  const rl = JSON.parse(line).response?.response?.rate_limits;
+  const res = JSON.parse(line).response?.response;
+  const rl = res?.rate_limits;
   if (!rl) return null;
   const all = [
     rl.five_hour && { period: "5h", used: rl.five_hour.utilization, resetsAt: isoSeconds(rl.five_hour.resets_at) },
@@ -64,7 +65,7 @@ function parseClaude(line) {
   for (const m of rl.model_scoped ?? []) {
     pools.push({ name: m.display_name, windows: [{ period: "7d", used: m.utilization, resetsAt: isoSeconds(m.resets_at) }] });
   }
-  return { name: "Claude", at: Date.now() / 1000, pools };
+  return { name: "Claude", plan: res.subscription_type ?? null, at: Date.now() / 1000, pools };
 }
 
 function parseCodex(line) {
@@ -72,7 +73,7 @@ function parseCodex(line) {
   const rl = event.payload?.rate_limits ?? {};
   const windows = [rl.primary, rl.secondary].filter(Boolean)
     .map((w) => ({ period: minutesLabel(w.window_minutes), used: w.used_percent, resetsAt: w.resets_at ?? null }));
-  return { name: "Codex", at: isoSeconds(event.timestamp), pools: [{ name: null, windows }] };
+  return { name: "Codex", plan: rl.plan_type ?? null, at: isoSeconds(event.timestamp), pools: [{ name: null, windows }] };
 }
 
 function parseAgy(text) {
@@ -92,8 +93,46 @@ function parseAgy(text) {
   return { name: "Antigravity", at: data.at ?? null, pools: [...pools.values()].sort((a, b) => rank(a) - rank(b)) };
 }
 
+const tone = (t, used) => (used >= 90 ? "#f05252" : used >= 75 ? "#f2903d" : used >= 50 ? "#e8c547" : t.foreground);
+// A window whose reset time has passed is back to zero until new data arrives.
+const usedNow = (w, now) => (w.resetsAt != null && w.resetsAt <= now ? 0 : w.used);
+const resetsIn = (w, now) => (w.resetsAt == null ? null : w.resetsAt <= now ? "reset" : duration(w.resetsAt - now));
+
+function windowTip(w, now) {
+  const reset = resetsIn(w, now);
+  return `${w.period} window ${Math.round(usedNow(w, now))}%${reset == null ? "" : reset === "reset" ? ", reset since" : `, resets in ${reset}`}`;
+}
+
+// One gauge per pool: its fullest window, the time until that window resets,
+// and a tooltip with every window. `id` keeps element ids unique per row.
+function gauges(t, provider, id) {
+  const now = Date.now() / 1000;
+  return provider.pools.map((pool, i) => {
+    const windows = pool.windows.filter((w) => typeof w?.used === "number");
+    if (!windows.length) return null;
+    const tight = windows.reduce((a, b) => (usedNow(b, now) > usedNow(a, now) ? b : a));
+    const used = usedNow(tight, now);
+    const color = tone(t, used);
+    const title = [provider.name, pool.name, pool.tip && `(${pool.tip})`].filter(Boolean).join(" ");
+    const tip = [`${title}: ${windows.map((w) => windowTip(w, now)).join(" · ")}`, provider.at ? `as of ${duration(now - provider.at)} ago` : null]
+      .filter(Boolean).join(" — ");
+    const label = [pool.name, resetsIn(tight, now) ?? tight.period].filter(Boolean).join(" ");
+    return h_flex().id(`${id}-${i}`).gap(5).items_center().tooltip(tip)
+      .child(div().text_color(t.dim).child(label))
+      .child(div().w(26).h(4).rounded(2).bg(t.border)
+        .child(div().w(Math.max(1, Math.min(26, (26 * used) / 100))).h(4).rounded(2).bg(color)))
+      .child(div().text_color(color).child(`${Math.round(used)}%`));
+  }).filter(Boolean);
+}
+
+const planLabel = (plan) => (plan ? plan[0].toUpperCase() + plan.slice(1) : null);
+
+// The account shown for a provider ("" = default home); every view sees it.
+const shownKey = (kind) => shared(`limits.account.${kind}`) ?? "";
+
 export default class Limits extends View {
   init(_props, cx) {
+    if (props()?.menu) return; // the account menu draws what it was handed
     // claude/codex: Map of account dir ("" = default home) -> reading.
     this.providers = { claude: new Map(), codex: new Map(), agy: null };
     cx.timer.every(FILES_MS, (cx) => this.refreshFiles(cx));
@@ -125,15 +164,6 @@ export default class Limits extends View {
     });
   }
 
-  // Which account each provider shows; kept across restarts.
-  shown(kind) {
-    return localStorage.getItem(`account.${kind}`) ?? "";
-  }
-
-  show(kind, dir) {
-    localStorage.setItem(`account.${kind}`, dir);
-  }
-
   refreshFiles(cx) {
     cx.spawn(async (cx) => {
       try {
@@ -162,60 +192,61 @@ export default class Limits extends View {
 
   render() {
     const t = theme();
-    const now = Date.now() / 1000;
-    const tone = (used) => (used >= 90 ? "#f05252" : used >= 75 ? "#f2903d" : used >= 50 ? "#e8c547" : t.foreground);
-    // A window whose reset time has passed is back to zero until new data arrives.
-    const usedNow = (w) => (w.resetsAt != null && w.resetsAt <= now ? 0 : w.used);
+    const menu = props()?.menu;
+    if (menu) return this.accountMenu(t, menu);
 
-    const resetsIn = (w) => (w.resetsAt == null ? null : w.resetsAt <= now ? "reset" : duration(w.resetsAt - now));
-
-    const windowTip = (w) => {
-      const reset = resetsIn(w);
-      return `${w.period} window ${Math.round(usedNow(w))}%${reset == null ? "" : reset === "reset" ? ", reset since" : `, resets in ${reset}`}`;
+    const group = (provider, header, id) => {
+      const row = gauges(t, provider, id);
+      return row.length ? h_flex().gap(9).items_center().child(header).children(row) : null;
     };
+    const name = (provider) => div().text_color(t.muted).child(provider.name);
 
-    const gauge = (provider, pool, i) => {
-      const windows = pool.windows.filter((w) => typeof w?.used === "number");
-      if (!windows.length) return null;
-      const tight = windows.reduce((a, b) => (usedNow(b) > usedNow(a) ? b : a));
-      const used = usedNow(tight);
-      const color = tone(used);
-      const title = [provider.name, pool.name, pool.tip && `(${pool.tip})`].filter(Boolean).join(" ");
-      const tip = [`${title}: ${windows.map(windowTip).join(" · ")}`, provider.at ? `as of ${duration(now - provider.at)} ago` : null]
-        .filter(Boolean).join(" — ");
-      const label = [pool.name, resetsIn(tight) ?? tight.period].filter(Boolean).join(" ");
-      return h_flex().id(`${provider.name}-${i}`).gap(5).items_center().tooltip(tip)
-        .child(div().text_color(t.dim).child(label))
-        .child(div().w(26).h(4).rounded(2).bg(t.border)
-          .child(div().w(Math.max(1, Math.min(26, (26 * used) / 100))).h(4).rounded(2).bg(color)))
-        .child(div().text_color(color).child(`${Math.round(used)}%`));
-    };
-
-    const group = (provider, header = div().text_color(t.muted).child(provider.name)) => {
-      const gauges = provider.pools.map((pool, i) => gauge(provider, pool, i)).filter(Boolean);
-      return gauges.length ? h_flex().gap(9).items_center().child(header).children(gauges) : null;
-    };
-
-    // One account per provider; with several, the name shows which and switches on click.
+    // One account per provider; with several, the name opens a menu to pick one.
     const accountGroup = (kind) => {
       const keys = [...this.providers[kind].keys()].sort();
       if (!keys.length) return null;
-      const key = keys.includes(this.shown(kind)) ? this.shown(kind) : keys[0];
+      const key = keys.includes(shownKey(kind)) ? shownKey(kind) : keys[0];
       const provider = this.providers[kind].get(key);
-      if (keys.length === 1) return group(provider);
-      const next = keys[(keys.indexOf(key) + 1) % keys.length];
-      const header = h_flex().id(`account-${kind}`).gap(4).items_center().cursor_pointer()
-        .tooltip(`${provider.name} account ${keys.indexOf(key) + 1} of ${keys.length}. Click for ${accountName(next)}.`)
-        .on_click((_e, cx) => { this.show(kind, next); cx.notify(); })
-        .child(div().text_color(t.muted).child(provider.name))
-        .child(div().text_color(t.dim).child(`${accountName(key)} ⇄`));
-      return group(provider, header);
+      if (keys.length === 1) return group(provider, name(provider), kind);
+      const accounts = keys.map((k) => ({ key: k, label: accountName(k), provider: this.providers[kind].get(k) }));
+      const header = h_flex().id(`account-${kind}`).gap(4).px(4).rounded(5).items_center().cursor_pointer()
+        .hover((el) => el.bg(t.hover))
+        .tooltip(`${provider.name}: ${keys.length} accounts`)
+        .on_click(() => openOverlay({
+          mod: "limits", kind: "popup", width: 340, height: 40 + accounts.length * 52,
+          props: { menu: { kind, current: key, accounts } },
+        }))
+        .child(name(provider))
+        .child(div().text_color(t.dim).child(accountName(key)))
+        .child(svg("mods/workspace-chrome/chevron-down.svg").size(11).text_color(t.dim));
+      return group(provider, header, kind);
     };
 
-    const groups = [accountGroup("claude"), accountGroup("codex"), this.providers.agy && group(this.providers.agy)].filter(Boolean);
+    const agy = this.providers.agy;
+    const groups = [accountGroup("claude"), accountGroup("codex"), agy && group(agy, name(agy), "agy")].filter(Boolean);
     return h_flex().id("root").size_full().px(14).gap(18).items_center().justify_end()
       .bg(t.chrome).border_t(1).border_color(t.border).text_size(11.8)
       .when(groups.length === 0, (el) => el.child(div().text_color(t.dim).child("no limits yet")))
       .children(groups);
+  }
+
+  // The popup the provider name opens: each account with its plan and gauges.
+  accountMenu(t, { kind, current, accounts }) {
+    return v_flex().w_full().p(5).bg(t.popover).text_size(11.8)
+      .child(div().px(8).pt(4).pb(6).text_size(11).text_color(t.dim).child(`${accounts[0].provider.name} accounts`))
+      .children(accounts.map(({ key, label, provider }) => v_flex()
+        .id(`pick-${key || "main"}`).h(48).px(8).gap(4).justify_center().rounded(7).cursor_pointer()
+        .when(key === current, (el) => el.bg(t.selected))
+        .hover((el) => el.bg(t.hover))
+        .on_click(() => {
+          setShared(`limits.account.${kind}`, key);
+          closeOverlay(props().overlay);
+        })
+        .child(h_flex().gap(6).items_center()
+          .child(div().text_size(12.8).text_color(t.foreground).child(label))
+          .when(Boolean(provider.plan), (el) => el.child(div().text_color(t.dim).child(planLabel(provider.plan))))
+          .child(div().flex_1())
+          .when(key === current, (el) => el.child(svg("mods/workspace-chrome/check.svg").size(13).text_color(t.foreground))))
+        .child(h_flex().gap(12).items_center().children(gauges(t, provider, `menu-${key || "main"}`)))));
   }
 }
