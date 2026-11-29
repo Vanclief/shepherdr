@@ -11,7 +11,7 @@ notifications that say which conversation finished.
 
 | Mod | Where | What it does |
 | --- | --- | --- |
-| [`usage`](#usage) | side panel | Every Claude, Antigravity and Codex account: each limit window (how full, when it resets) and the tokens it used today, in 7 or 30 days or all time, with the last 14 days as bars. Tells you which account has room and which ones you really use. |
+| [`usage`](#usage) | side panel | Subscriptions: every Claude, Antigravity and Codex account with each limit window (how full, how fast it's going, when it resets or runs out) and its share of the provider's use, with the last 14 days as bars. Tells you which account has room, which will run out early and which ones you really use. |
 | [`prs`](#prs) | side panel | The open pull requests of the repo the focused pane is in: checks, review state, your branch's PR first. Click one to open it. |
 | [`my-tabs`](#my-tabs) | tab bar | Herdr's tab bar with **PRs** and **Usage** buttons next to Files and Changes. |
 | [`limits`](#limits) | status bar | Plan limits for Claude Code, Antigravity and Codex: bars that turn yellow, orange and red, and the time until each window resets. With several accounts, click the provider to pick which one it shows. |
@@ -104,12 +104,20 @@ squeeze the first one. Neither is needed for the mods to work.
 
 ### usage
 
-One card per account, grouped by provider (screenshot at the top). The top
-half is the account's limits, read by the `limits` status bar. The bottom half
-is the tokens it used in the period you pick (Today, 7 days, 30 days, All
-time), split into input (new input and cache writes), cache reads and output,
-and the share of that provider's use. The account the status bar shows is
-marked **in bar**.
+The Subscriptions panel: one card per account, grouped by provider
+(screenshot at the top). Each limit window, read by the `limits` status bar,
+shows how full it is and a tick where an even pace would be by now: a bar
+past its tick is going too fast. When a window of a day or more would run out
+before it resets at the pace so far, it says **out in** and when, in orange
+(red within a day), instead of the time to the reset. It waits until 15% of
+the window has gone by, and five-hour windows only get the tick: before that
+the pace is noise.
+
+The % at the top right is the account's share of that provider's use in the
+period you pick (Today, 7 days, 30 days, All time), and the bars are its last
+14 days. Both count input (with cache writes) and output tokens, not cache
+reads: those are most of the tokens and only grow with how long a
+conversation gets. The account the status bar shows is marked **in bar**.
 
 Tokens come from the logs on this computer, read by `usage.py`: Claude Code's
 `~/.claude*/projects`, Codex's `~/.codex*/sessions`, Antigravity's
@@ -118,7 +126,7 @@ after that it only reads files that changed. Claude accounts usually share
 one conversations folder, so a reply counts for the account whose prompt
 history holds its conversation; headless `claude -p` runs leave none and count
 for the default account. Use on other computers counts in an account's limits
-but not in its tokens.
+but not in its share.
 
 ### prs
 
