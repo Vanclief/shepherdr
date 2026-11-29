@@ -5,7 +5,7 @@
 import { View, div } from "gpui-kit";
 import { layout, spaces, focused, run, checking, nextCommand } from "herdr";
 
-const CAP = 800;
+const CAP = 1000;
 const GAP = 8; // the pane gap in my-layout.json
 const BLOCK = "main";
 
