@@ -1,0 +1,5 @@
+{
+  "place": "none",
+  "overlay": { "width": 360, "height": 230 },
+  "palette": [{ "title": "Switch Claude account", "command": "mod.open", "args": { "name": "claude-account" }, "words": "claude account login resume" }]
+}

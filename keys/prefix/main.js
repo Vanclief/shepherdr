@@ -18,6 +18,7 @@ const ACTIONS = {
   k: ["space.prev"],
   l: go("right"), right: go("right"),
   z: ["pane.zoom"],
+  a: ["mod.open", { name: "claude-account" }],
   "%": split("right"), "\\": split("right"),
   '"': split("down"), "-": split("down"),
 };
@@ -56,6 +57,7 @@ export default class Prefix extends View {
       .child(div().child("j/k  space"))
       .child(div().child("h/l/arrows  pane"))
       .child(div().child("z  zoom"))
+      .child(div().child("a  account"))
       .child(div().child("% \\  split right"))
       .child(div().child("\" -  split down"));
   }
