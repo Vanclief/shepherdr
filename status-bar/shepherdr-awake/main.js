@@ -80,7 +80,7 @@ export default class Awake extends View {
       : n ? `Awake while ${n === 1 ? "an agent works" : `${n} agents work`}`
       : "Awake while an agent works (none is now)";
     const color = this.held ? t.foreground : t.muted;
-    return h_flex().size_full().px(10).items_center().justify_end().bg(t.chrome).border_t(1).border_color(t.border).text_size(11.8)
+    return h_flex().size_full().pl(9).items_center().bg(t.chrome).border_t(1).border_color(t.border).text_size(11.8)
       .child(h_flex().id("awake").gap(5).px(5).h(20).rounded(5).items_center().cursor_pointer().text_color(color)
         .hover((el) => el.bg(t.hover))
         .tooltip(tip)
