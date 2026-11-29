@@ -5,6 +5,7 @@ My mods for the [Herdr](https://herdr.dev) desktop app, grouped by where they li
 | Area | Mod | What it does |
 | --- | --- | --- |
 | `status-bar/` | `limits` | Plan limits for Claude Code, Codex and Antigravity, with bars that turn yellow, orange and red, and the time until each window resets. Click a provider name to switch accounts. |
+| `status-bar/` | `system` | CPU, GPU and RAM use of this Mac, in the same bars |
 | `sidebar/` | `my-agents` | The Agents panel, in grouped or priority views |
 | `keys/` | `prefix` | tmux-style prefix: `ctrl-s`, then a key |
 | `panes/` | `auto-width` | Keeps each terminal about 800px wide and widens the tab before `cmd-d` splits it |
