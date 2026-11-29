@@ -21,13 +21,16 @@ My mods for the [Herdr](https://herdr.dev) desktop app, grouped by where they li
 ./install.sh
 ```
 
-This links each `<area>/<mod>` into `~/.config/herdr-app/mods/<mod>`. Herdr's
+This links each `<area>/<mod>` into `~/.config/herdr-app/mods/<mod>`, and `config/` (below) into `~/.config/herdr-app`. Herdr's
 watcher doesn't follow those links, so the script also sets a watchman trigger
 that runs `reload.sh` on save, which touches the link so Herdr hot-reloads the mod.
 Without watchman, run `touch -h ~/.config/herdr-app/mods/<mod>` after editing.
 
-Placing mods in the window (layouts) and binding keys (`keys.json`) stay in
-`~/.config/herdr-app`, outside this repo.
+My Herdr config lives in `config/`: `keys.json`, `settings.json`, my layout
+(`layouts/my-layout.json`, which places these mods) and theme. `install.sh`
+links each into `~/.config/herdr-app/` (keeping any file Herdr made there as
+`<file>.orig`), so Herdr's own changes (zoom, settings screen) land here too.
+Its state files (`shared.json`, `view.json`, `layouts/.state/`) stay out.
 
 ## limits
 
