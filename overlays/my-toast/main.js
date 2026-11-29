@@ -1,5 +1,5 @@
 // Herdr's toast, except an agent's notification leads with its conversation's
-// title, with the machine, space and "<Agent> finished" underneath.
+// title, then the machine and space, then "<Agent> finished".
 
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -18,7 +18,7 @@ function agentToast(p) {
   const conversation = (title && title !== a.program?.name ? title : null) ?? a.pane_name ?? (named ? a.tab_name : null);
   if (!conversation) return p;
   const machine = spaces().find((s) => s.id === a.space)?.machine ?? "This computer";
-  return { ...p, title: conversation, body: [machine, a.space_name, p.title].join(" · ") };
+  return { ...p, title: conversation, body: `${machine} · ${a.space_name}`, agent: p.title };
 }
 
 const DOT = { error: "blocked", warning: "working", success: "done", info: "accent" };
@@ -54,6 +54,7 @@ export default class Toast extends View {
           .overflow_hidden()
           .child(text(login ? `${login[1]} needs a login: run` : p.title ?? "").font_semibold().text_size(13).text_color(t.foreground))
           .when(!login && Boolean(p.body), (el) => el.child(text(p.body).text_size(12).text_color(t.muted)))
+          .when(Boolean(p.agent), (el) => el.child(text(p.agent).text_size(12).text_color(t.dim)))
           .when(Boolean(login), (el) => el.child(h_flex().gap(8).items_center()
             .child(div().flex_1().min_w(0).truncate().tooltip(command).text_size(12).text_color(t.muted).child(command))
             .child(div().id("toast-login-copy").flex_none().px(6).py(3).rounded(4).bg(t.raised)
