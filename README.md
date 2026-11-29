@@ -114,8 +114,7 @@ the window has gone by, and five-hour windows only get the tick: before that
 the pace is noise.
 
 The % at the top right is the account's share of that provider's use in the
-period you pick (Today, 7 days, 30 days, All time), and the bars are its last
-14 days. Both count input (with cache writes) and output tokens, not cache
+last 7 days, and the bars are its last 14 days. Both count input (with cache writes) and output tokens, not cache
 reads: those are most of the tokens and only grow with how long a
 conversation gets. The account the status bar shows is marked **in bar**.
 

@@ -8,7 +8,6 @@ import { h_flex, v_flex } from "gpui-base";
 import { exec, appHome, readTextFile, theme, checking, shared, props } from "herdr";
 
 const PROVIDERS = [["claude", "Claude", "ansi3", "claude"], ["antigravity", "Antigravity", "accent", "agy"], ["codex", "Codex", "ansi6", "codex"]];
-const PERIODS = [["today", "Today"], ["week", "7 days"], ["month", "30 days"], ["all", "All time"]];
 const EMPTY = { today: [0, 0, 0], week: [0, 0, 0], month: [0, 0, 0], all: [0, 0, 0], daily: Array(14).fill([0, 0, 0]) };
 
 // Input (with cache writes) and output: the work done. Cache reads are left out;
@@ -55,7 +54,6 @@ export default class Usage extends View {
     this.usage = null;
     this.note = null;
     this.loading = false;
-    this.period = localStorage.getItem("period") ?? "week";
     // props().demo = { usage, readings }: made-up data for screenshots.
     this.demo = props()?.demo ?? null;
     if (this.demo) this.usage = this.demo.usage;
@@ -87,13 +85,8 @@ export default class Usage extends View {
     const t = theme();
     const readings = this.demo?.readings ?? shared("limits.readings") ?? {};
     const now = Date.now() / 1000;
-    const period = this.period;
-
-    const pill = ([key, label]) => div().id(`period-${key}`).h(24).px(9).flex().items_center().rounded(6).cursor_pointer()
-      .text_size(11.5).bg(period === key ? t.selected : t.background).text_color(period === key ? t.foreground : t.muted)
-      .hover((s) => s.bg(t.hover))
-      .on_click((_e, cx) => { this.period = key; localStorage.setItem("period", key); cx.notify(); })
-      .child(label);
+    // Shares cover the last 7 days, like the weekly limits.
+    const period = "week";
 
     // One line per limit window: what it is, how full, a tick where an even pace
     // would be, and when it resets, or "out in" when it runs out first at this pace.
@@ -164,12 +157,9 @@ export default class Usage extends View {
         .child(div().id("usage-refresh").size(22).flex_none().flex().items_center().justify_center().rounded(5).cursor_pointer()
           .text_size(13).text_color(this.loading ? t.working : t.muted).hover((s) => s.bg(t.hover))
           .on_click((_e, cx) => { this.load(cx); cx.notify(); }).child("↻")))
-      .child(h_flex().px(10).pt(10).gap(4).children(PERIODS.map(pill)))
       .child(v_flex().id("usage-list").flex_1().min_h(0).overflow_y_scroll().p(10).gap(14)
         .children(PROVIDERS.map(section).filter(Boolean))
         .when(!this.usage, (el) => el.child(div().p(4).text_size(12).text_color(t.dim)
-          .child(this.note ?? "Reading the logs… the first time takes about half a minute")))
-        .when(Boolean(this.usage), (el) => el.child(div().px(2).text_size(10.5).text_color(t.dim)
-          .child("Limits as the bottom bar last read them. The tick is where an even pace would be; \"out in\": at this pace it runs out before it resets. % is each account's share of the provider's use in the period, and the bars are its last 14 days: input and output tokens in this computer's logs, without cache reads."))));
+          .child(this.note ?? "Reading the logs… the first time takes about half a minute"))));
   }
 }
