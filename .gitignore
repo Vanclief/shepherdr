@@ -1,0 +1,4 @@
+# Editor typings Herdr copies into each mod folder
+gpui-kit.d.ts
+jsconfig.json
+.DS_Store
