@@ -46,6 +46,13 @@ const shownMachine = () => spaces().find((s) => s.active)?.machine ?? null;
 
 export default class Status extends View {
   init(_props, cx) {
+    // This computer's hostname (mini-m4-16g style) in place of "This computer".
+    this.host = "This computer";
+    cx.spawn(async (cx) => {
+      const r = await exec("hostname", ["-s"]).catch(() => null);
+      const h = r?.code === 0 ? r.stdout.trim() : "";
+      if (h) { this.host = h; cx.notify(); }
+    });
     this.stats = new Map(); // machine ("" = this one) -> { stats, at }
     this.busy = false;
     // Ticks often so switching spaces shows the other machine within a second.
@@ -101,7 +108,7 @@ export default class Status extends View {
     const needs = agents().filter((a) => a.status === "blocked").length;
     const label = (icon, text) => h_flex().gap(6).items_center().child(svg(`mods/workspace-chrome/${icon}.svg`).size(13)).child(text);
     return h_flex().size_full().px(14).gap(16).items_center().bg(t.chrome).border_t(1).border_color(t.border).text_size(11.8).text_color(t.muted)
-      .child(label(machine ? "server" : "monitor", machine ?? "This computer"))
+      .child(label(machine ? "server" : "monitor", machine ?? this.host))
       .child(h_flex().gap(14).items_center().children(gauges))
       .when(Boolean(space?.branch), (el) => el.child(label("branch", space.branch)))
       .when(needs > 0, (el) => el.child(div().text_color(t.blocked).child(`${needs} ${needs === 1 ? "agent needs" : "agents need"} you`)));

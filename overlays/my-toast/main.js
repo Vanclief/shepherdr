@@ -4,13 +4,13 @@
 
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { props, closeOverlay, run, theme, agents, spaces } from "herdr";
+import { props, closeOverlay, run, theme, agents, spaces, exec } from "herdr";
 
 // Same as the tabs and agents mods: drops a status glyph, keeps a leading bracket or quote.
 const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, "").replace(/^\[ [!.] \] /, "").trim();
 
 // Herdr's agent toasts say "<Agent> finished" over "<space> / <tab>".
-function agentToast(p) {
+function agentToast(p, host) {
   const inTab = agents().filter((a) => `${a.space_name} / ${a.tab_name}` === p.body);
   if (inTab.length === 0) return p;
   const a = inTab.find((x) => x.status === "done" || x.status === "blocked") ?? inTab[0];
@@ -18,18 +18,28 @@ function agentToast(p) {
   const title = clean(a.title);
   const conversation = (title && title !== a.program?.name ? title : null) ?? a.pane_name ?? (named ? a.tab_name : null);
   if (!conversation) return p;
-  const machine = spaces().find((s) => s.id === a.space)?.machine ?? "This computer";
+  const machine = spaces().find((s) => s.id === a.space)?.machine ?? host;
   return { ...p, title: conversation, body: null, machine, space: a.space_name, agent: p.title };
 }
 
 const DOT = { error: "blocked", warning: "working", success: "done", info: "accent" };
 
 export default class Toast extends View {
+  init(_props, cx) {
+    // This computer's hostname (mini-m4-16g style) in place of "This computer".
+    this.host = "This computer";
+    cx.spawn(async (cx) => {
+      const r = await exec("hostname", ["-s"]).catch(() => null);
+      const h = r?.code === 0 ? r.stdout.trim() : "";
+      if (h) { this.host = h; cx.notify(); }
+    });
+  }
+
   render(cx) {
     const t = theme();
     const raw = props() ?? {};
     const tone = t[DOT[raw.level] ?? "accent"];
-    const p = raw.body ? agentToast(raw) : raw;
+    const p = raw.body ? agentToast(raw, this.host) : raw;
     const login = /^([a-z0-9][a-z0-9_.-]{0,31}) needs login; run hc machine login \1$/.exec(p.body ?? "");
     const command = login ? `hc machine login ${login[1]}` : null;
     const text = (value) => p.fitHeight
