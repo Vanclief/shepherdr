@@ -3,5 +3,11 @@
     "main": { "name": "Personal", "color": "blue" },
     "emma": { "name": "Emma", "color": "purple" },
     "oz": { "name": "OZ", "color": "blue" }
+  },
+  "codex": {
+    "main": { "name": "Personal", "color": "blue" }
+  },
+  "agy": {
+    "main": { "name": "Personal", "color": "blue" }
   }
 }

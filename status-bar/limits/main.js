@@ -1,6 +1,6 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { exec, readTextFile, home, appHome, theme, checking, props, shared, setShared, openOverlay, closeOverlay } from "herdr";
+import { exec, readTextFile, home, appHome, theme, checking, props, shared, setShared, openOverlay, closeOverlay, focused, panes } from "herdr";
 
 // Plan limits for Claude Code, Codex and Antigravity, one gauge per quota pool.
 // A pool's gauge shows its tightest window (the one that runs out first); the
@@ -152,6 +152,29 @@ export default class Limits extends View {
     cx.timer.every(CLAUDE_MS, (cx) => this.refreshClaude(cx));
     this.refreshFiles(cx);
     this.refreshClaude(cx);
+    cx.timer.every(1500, (cx) => this.follow(cx));
+  }
+
+  // Shows the account of the Claude Code in the focused pane, as the my-pane
+  // bar's status line hook saved it (~/.cache/herdr-claude/<terminal>.json).
+  // Only when the pane or its account changes, so a pick from the menu holds
+  // until then; elsewhere the bar keeps the last one.
+  follow(cx) {
+    const f = focused();
+    const pane = f?.pane ? panes().find((p) => p.pane === f.pane) : null;
+    const term = pane?.terminal;
+    if (pane?.app !== "claude-code" || !term || term.includes("/")) return;
+    cx.spawn(async () => {
+      const text = await readTextFile(`${home()}/.cache/herdr-claude/${term}.json`).catch(() => null);
+      let dir;
+      try { dir = text ? JSON.parse(text).account ?? "" : null; } catch { return; }
+      if (dir == null) return;
+      const short = !dir || /\/\.claude\/?$/.test(dir) ? "main" : accountName(dir.replace(/\/$/, ""));
+      const key = [...this.providers.claude.keys()].find((k) => accountName(k) === short);
+      if (key === undefined || `${term}|${key}` === this.followed) return;
+      this.followed = `${term}|${key}`;
+      if (shownKey("claude") !== key) setShared("limits.account.claude", key);
+    });
   }
 
   // The account's name and color badge: its initial on its color.
@@ -232,6 +255,13 @@ export default class Limits extends View {
       return row.length ? h_flex().gap(9).items_center().child(header).children(row) : null;
     };
     const name = (provider) => div().text_color(t.muted).child(provider.name);
+    // A provider with one account: its name, then the account's badge and name if accounts.json names it.
+    const named = (provider, kind, key) => {
+      if (!this.accounts?.[kind]?.[accountName(key)]) return name(provider);
+      const a = look(t, this.accounts, kind, accountName(key));
+      return h_flex().gap(4).items_center().child(name(provider))
+        .child(Limits.badge(t, a.name, a.color ?? t.muted)).child(div().text_color(t.dim).child(a.name));
+    };
 
     // One account per provider; with several, the name opens a menu to pick one.
     const accountGroup = (kind) => {
@@ -239,7 +269,7 @@ export default class Limits extends View {
       if (!keys.length) return null;
       const key = keys.includes(shownKey(kind)) ? shownKey(kind) : keys[0];
       const provider = this.providers[kind].get(key);
-      if (keys.length === 1) return group(provider, name(provider), kind);
+      if (keys.length === 1) return group(provider, named(provider, kind, key), kind);
       const accounts = keys.map((k) => {
         const { name, color } = look(t, this.accounts, kind, accountName(k));
         return { key: k, label: name, color: color ?? t.muted, provider: this.providers[kind].get(k) };
@@ -260,7 +290,7 @@ export default class Limits extends View {
     };
 
     const agy = this.providers.agy;
-    const groups = [accountGroup("claude"), agy && group(agy, name(agy), "agy"), accountGroup("codex")].filter(Boolean);
+    const groups = [accountGroup("claude"), agy && group(agy, named(agy, "agy", ""), "agy"), accountGroup("codex")].filter(Boolean);
     return h_flex().id("root").size_full().px(14).gap(18).items_center().justify_end()
       .bg(t.chrome).border_t(1).border_color(t.border).text_size(11.8)
       .when(groups.length === 0, (el) => el.child(div().text_color(t.dim).child("no limits yet")))

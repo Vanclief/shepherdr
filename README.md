@@ -137,6 +137,11 @@ copy, it doesn't get Herdr's later changes to the tab bar.
 
 ### limits
 
+With several Claude accounts, the bar follows the focused pane: focus a Claude
+Code pane and it shows that pane's account (this needs the status line line
+from [`my-pane`](#my-pane)). A pick from the menu holds until you focus another
+Claude pane.
+
 - **Claude:** `claude-usage.sh [config-dir]` asks Claude Code for its usage
   (the `/usage` data, Fable included). No prompt is sent and no tokens are spent.
   Accounts: `~/.claude` plus every `~/.claude-<name>` with a login.
@@ -208,7 +213,8 @@ pane bar use them:
 ```
 
 Accounts go by their folder's name: `main` for `~/.claude`, `work` for
-`~/.claude-work`; `codex` works the same way. A color is `red`, `green`,
+`~/.claude-work`; `codex` works the same way, and Antigravity's one account is
+`"agy": { "main": … }`. A color is `red`, `green`,
 `yellow`, `blue`, `purple` or `cyan` from your theme, or `#rrggbb`. Without the
 file, accounts keep their folder names. Changes show within a minute (five for
 the Usage panel, or press its ↻).
