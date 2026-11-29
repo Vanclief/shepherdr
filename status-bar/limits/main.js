@@ -1,4 +1,4 @@
-import { View, div, svg } from "gpui-kit";
+import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { exec, readTextFile, home, appHome, theme, checking, props, shared, setShared, openOverlay, closeOverlay, focused, panes } from "herdr";
 
@@ -46,6 +46,8 @@ function look(t, accounts, kind, short) {
   const color = !a.color ? null : a.color.startsWith("#") ? a.color : t[COLORS[a.color] ?? a.color] ?? null;
   return { name: a.name ?? short, color };
 }
+
+const ICONS = { Claude: "icons/claude.svg", Codex: "icons/codex.svg", Antigravity: "icons/antigravity.svg" };
 
 const AGY_POOLS = { gemini: "Gemini", "gemini-argon-wtu": "Argon" };
 const AGY_HIDDEN = new Set(["3p"]); // third-party models, which I don't use
@@ -260,7 +262,9 @@ export default class Limits extends View {
       const row = gauges(t, provider, id);
       return row.length ? h_flex().gap(9).items_center().child(header).children(row) : null;
     };
-    const name = (provider) => div().text_color(t.muted).child(provider.name);
+    // The provider's logo from Herdr's icons (the pane bar's), else its name.
+    const name = (provider) => ICONS[provider.name] ? image(ICONS[provider.name]).w(14).h(14).flex_none()
+      : div().text_color(t.muted).child(provider.name);
     // A provider with one account: its name, then the account's badge and name if accounts.json names it.
     const named = (provider, kind, key) => {
       if (!this.accounts?.[kind]?.[accountName(key)]) return name(provider);
