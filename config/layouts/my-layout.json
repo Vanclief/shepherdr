@@ -98,11 +98,11 @@
                 "pane": {
                   "header": {
                     "content": {
-                      "mod": "pane"
+                      "mod": "my-pane"
                     },
                     "reveal": "always",
                     "height": 30,
-                    "position": "top"
+                    "position": "bottom"
                   },
                   "background": "background",
                   "border": {

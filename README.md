@@ -19,6 +19,7 @@ notifications that say which conversation finished.
 | [`my-toast`](#my-toast) | notifications | Notifications that lead with the conversation's title, then the machine and space, then the agent. |
 | `my-agents` | sidebar | Herdr's Agents panel, in grouped or priority views. |
 | [`claude-account`](#claude-account) | popup | Moves the focused Claude Code conversation to another account (when one runs out), back into the same conversation. |
+| [`my-pane`](#my-pane) | panes | Herdr's pane bar with the Claude Code conversation's model, effort, context left and account. Can sit at the bottom of the pane. |
 | `auto-width` | panes | Keeps each terminal about 1000px wide and widens the tab before a split. |
 | [`prefix`](#optional-tmux--vim-keys) | keys | Optional: tmux-style `ctrl-s` prefix with vim-style moves. |
 
@@ -68,6 +69,10 @@ live; if it rejects one, it says why in `my-layout.error`. Take what you want:
   ```
   `auto-width` draws nothing; it only needs to be somewhere in the layout. Leave
   it out if you don't want it.
+- **Pane bar with Claude's model, effort, context and account:** in the
+  `main` block's `pane.header`, set `content` to `{ "mod": "my-pane" }`, and
+  `"position": "bottom"` to put it under the pane. It needs one line in your
+  Claude Code status line ([below](#my-pane)).
 - **Notifications:** add `"toast": "my-toast"` at the layout's root.
 - **Agents panel:** set the `agents` block's content to `{ "mod": "my-agents" }`.
 
@@ -143,6 +148,22 @@ copy, it doesn't get Herdr's later changes to the tab bar.
   ```json
   "statusLine": { "type": "command", "command": "/Users/<you>/.config/herdr-app/mods/limits/agy-statusline.sh" }
   ```
+
+### my-pane
+
+The pane bar, with Claude Code's model, effort, context left (a bar that turns
+yellow, orange and red as it fills) and the account on the right. Claude Code
+only tells its status line command these, so that command has to pass them on.
+In the script your `statusLine` runs, add:
+
+```sh
+printf '%s' "$input" | sh ~/.config/herdr-app/mods/my-pane/claude-statusline.sh
+```
+
+where `$input` is the JSON Claude Code gave the script on stdin. It writes
+`~/.cache/herdr-claude/<terminal>.json` and does nothing outside Herdr. A pane
+shows its line after Claude Code's next reply there. Panes on other machines
+show the bar without it.
 
 ### my-toast
 
