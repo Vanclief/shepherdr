@@ -1,5 +1,5 @@
 // Herdr's toast, except an agent's notification leads with its conversation's
-// title, then the machine and space, then "<Agent> finished", each quieter.
+// title, then the machine and space, then "<Agent> finished"; the machine in the accent color.
 
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -57,10 +57,10 @@ export default class Toast extends View {
           .when(!login && Boolean(p.body), (el) => el.child(text(p.body).text_size(12).text_color(t.muted)))
           // An agent's toast, most important first: conversation, machine, space, agent.
           .when(Boolean(p.machine), (el) => el.child(h_flex().gap(5).text_size(12)
-            .child(div().flex_none().font_medium().text_color(t.foreground).child(p.machine))
+            .child(div().flex_none().font_medium().text_color(t.accent).child(p.machine))
             .child(div().flex_none().text_color(t.dim).child("·"))
-            .child(div().min_w(0).truncate().text_color(t.muted).child(p.space))))
-          .when(Boolean(p.agent), (el) => el.child(text(p.agent).text_size(11).text_color(t.muted)))
+            .child(div().min_w(0).truncate().text_color(t.foreground).child(p.space))))
+          .when(Boolean(p.agent), (el) => el.child(text(p.agent).text_size(12).text_color(t.foreground)))
           .when(Boolean(login), (el) => el.child(h_flex().gap(8).items_center()
             .child(div().flex_1().min_w(0).truncate().tooltip(command).text_size(12).text_color(t.muted).child(command))
             .child(div().id("toast-login-copy").flex_none().px(6).py(3).rounded(4).bg(t.raised)
