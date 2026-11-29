@@ -1,0 +1,145 @@
+// Every account of Claude Code, Antigravity and Codex on one panel: its plan
+// limits (the readings the limits bar publishes as shared "limits.readings")
+// and the tokens it used (usage.py, from the logs on this computer), so you
+// can see which account has room left and which ones you really use.
+import { View, div } from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
+import { exec, appHome, theme, checking, shared } from "herdr";
+
+const PROVIDERS = [["claude", "Claude", "ansi3", "claude"], ["antigravity", "Antigravity", "accent", "agy"], ["codex", "Codex", "ansi6", "codex"]];
+const PERIODS = [["today", "Today"], ["week", "7 days"], ["month", "30 days"], ["all", "All time"]];
+const EMPTY = { today: [0, 0, 0], week: [0, 0, 0], month: [0, 0, 0], all: [0, 0, 0], daily: Array(14).fill([0, 0, 0]) };
+
+const sum = (row) => row[0] + row[1] + row[2];
+const fmt = (n) => n >= 1e9 ? `${(n / 1e9).toFixed(n >= 1e10 ? 1 : 2)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M`
+  : n >= 1e3 ? `${(n / 1e3).toFixed(n >= 1e4 ? 0 : 1)}k` : String(n);
+const accountName = (dir) => (dir ? dir.replace(/^.*\/\.[a-z]+-/, "") : "main");
+const planName = (plan) => (plan ? plan[0].toUpperCase() + plan.slice(1) : null);
+const tone = (t, used) => (used >= 90 ? "#f05252" : used >= 75 ? "#f2903d" : used >= 50 ? "#e8c547" : t.done);
+function duration(seconds) {
+  const s = Math.max(0, Math.round(seconds));
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+  return d > 0 ? `${d}d ${h}h` : h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
+
+export default class Usage extends View {
+  init(_props, cx) {
+    this.usage = null;
+    this.note = null;
+    this.loading = false;
+    this.period = localStorage.getItem("period") ?? "week";
+    if (checking()) return;
+    this.load(cx);
+    cx.timer.every(5 * 60_000, (cx) => this.load(cx));
+  }
+
+  load(cx) {
+    if (this.loading) return;
+    this.loading = true;
+    cx.spawn(async (cx) => {
+      try {
+        const r = await exec(`${appHome()}/mods/usage/usage.py`, [], { timeout: 300_000 });
+        if (r.code !== 0) throw new Error(r.stderr.trim().split("\n").pop() || "usage.py failed");
+        this.usage = JSON.parse(r.stdout);
+        this.note = null;
+      } catch (e) {
+        this.note = String(e.message ?? e);
+      } finally {
+        this.loading = false;
+        cx.notify();
+      }
+    });
+  }
+
+  render() {
+    const t = theme();
+    const readings = shared("limits.readings") ?? {};
+    const now = Date.now() / 1000;
+    const period = this.period;
+
+    const pill = ([key, label]) => div().id(`period-${key}`).h(24).px(9).flex().items_center().rounded(6).cursor_pointer()
+      .text_size(11.5).bg(period === key ? t.selected : t.background).text_color(period === key ? t.foreground : t.muted)
+      .hover((s) => s.bg(t.hover))
+      .on_click((_e, cx) => { this.period = key; localStorage.setItem("period", key); cx.notify(); })
+      .child(label);
+
+    // One line per limit window: what it is, how full, when it resets.
+    const limit = (label, w) => {
+      const over = w.resetsAt != null && w.resetsAt <= now;
+      const used = over ? 0 : w.used, color = tone(t, used);
+      return h_flex().h(18).gap(8).items_center().text_size(11.5)
+        .child(div().w(68).flex_none().truncate().text_color(t.muted).child(label))
+        .child(div().flex_1().h(5).rounded(3).bg(t.border)
+          .child(div().h_full().rounded(3).bg(color).w(`${Math.max(1, Math.min(100, used))}%`)))
+        .child(div().w(34).flex_none().text_right().text_color(color).child(`${Math.round(used)}%`))
+        .child(div().w(62).flex_none().text_right().text_color(t.dim)
+          .child(w.resetsAt == null ? "" : over ? "reset" : duration(w.resetsAt - now)));
+    };
+    const limits = (reading) => (reading?.pools ?? []).flatMap((pool) => pool.windows
+      .filter((w) => typeof w?.used === "number")
+      .map((w) => limit([pool.name, w.period].filter(Boolean).join(" "), w)));
+
+    const split = (label, n, color) => h_flex().gap(4).items_center()
+      .child(div().size(6).rounded(3).bg(color))
+      .child(div().text_color(t.muted).child(label))
+      .child(div().text_color(t.foreground).child(fmt(n)));
+
+    const card = (tint, key, reading, use, share, shown) => {
+      const total = sum(use[period]), days = use.daily.map(sum), top = Math.max(1, ...days);
+      const rows = limits(reading);
+      return v_flex().px(12).py(10).gap(7).rounded(9).border_1().border_color(shown ? `${tint}88` : t.border)
+        .child(h_flex().items_center().gap(7)
+          .child(div().text_size(13).font_semibold().text_color(t.foreground).child(accountName(key)))
+          .when(Boolean(planName(reading?.plan)), (el) => el.child(div().text_size(11).text_color(t.dim).child(planName(reading.plan))))
+          .when(shown, (el) => el.child(div().px(6).h(16).flex().items_center().rounded(8).bg(`${tint}26`).text_size(10).text_color(tint).child("in bar")))
+          .child(div().flex_1())
+          .when(share != null, (el) => el.child(div().text_size(11).text_color(t.dim).child(`${share}%`)))
+          .child(div().text_size(15).font_semibold().text_color(total ? t.foreground : t.dim).child(fmt(total))))
+        .child(v_flex().gap(3).children(rows)
+          .when(!rows.length, (el) => el.child(div().text_size(11.5).text_color(t.dim).child("No limits read yet"))))
+        .child(h_flex().gap(10).text_size(11).flex_wrap()
+          .child(split("input", use[period][0], t.foreground))
+          .child(split("cache", use[period][1], t.dim))
+          .child(split("output", use[period][2], tint)))
+        // The last 14 days, oldest first; today is the last bar.
+        .child(h_flex().h(22).gap(2).items_end()
+          .children(days.map((n, i) => div().flex_1().rounded(1).bg(i === days.length - 1 ? tint : `${tint}66`)
+            .h(n ? Math.max(2, Math.round((n / top) * 22)) : 1))));
+    };
+
+    const section = ([tool, name, tintName, kind]) => {
+      const tint = t[tintName] ?? t.accent;
+      const used = this.usage?.[tool] ?? {};
+      const read = kind === "agy" ? (readings.agy ? { "": readings.agy } : {}) : readings[kind] ?? {};
+      const keys = [...new Set([...Object.keys(read), ...Object.keys(used)])].sort();
+      if (!keys.length) return null;
+      const total = keys.reduce((n, k) => n + sum((used[k] ?? EMPTY)[period]), 0);
+      const shownKey = keys.includes(shared(`limits.account.${kind}`) ?? "") ? shared(`limits.account.${kind}`) ?? "" : keys[0];
+      return v_flex().gap(6)
+        .child(h_flex().px(2).gap(7).items_center()
+          .child(div().size(8).rounded(4).bg(tint))
+          .child(div().flex_1().text_size(12).font_semibold().text_color(t.muted).child(name))
+          .child(div().text_size(12).text_color(t.muted).child(fmt(total))))
+        .children(keys.map((k) => {
+          const use = used[k] ?? EMPTY;
+          const share = keys.length > 1 && total ? Math.round((sum(use[period]) / total) * 100) : null;
+          return card(tint, k, read[k], use, share, keys.length > 1 && k === shownKey);
+        }));
+    };
+
+    return v_flex().id("usage").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground)
+      .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
+        .child(div().font_semibold().text_size(13).child("Usage"))
+        .child(div().flex_1())
+        .child(div().id("usage-refresh").size(22).flex_none().flex().items_center().justify_center().rounded(5).cursor_pointer()
+          .text_size(13).text_color(this.loading ? t.working : t.muted).hover((s) => s.bg(t.hover))
+          .on_click((_e, cx) => { this.load(cx); cx.notify(); }).child("↻")))
+      .child(h_flex().px(10).pt(10).gap(4).children(PERIODS.map(pill)))
+      .child(v_flex().id("usage-list").flex_1().min_h(0).overflow_y_scroll().p(10).gap(14)
+        .children(PROVIDERS.map(section).filter(Boolean))
+        .when(!this.usage, (el) => el.child(div().p(4).text_size(12).text_color(t.dim)
+          .child(this.note ?? "Reading the logs… the first time takes about half a minute")))
+        .when(Boolean(this.usage), (el) => el.child(div().px(2).text_size(10.5).text_color(t.dim)
+          .child("Limits as the bottom bar last read them. Tokens: this computer's logs; input includes cache writes; bars are the last 14 days."))));
+  }
+}

@@ -142,6 +142,15 @@ export default class Limits extends View {
     this.refreshClaude(cx);
   }
 
+  // The readings, for other mods (the usage panel): { claude: { dir: reading }, codex: {...}, agy }.
+  publish() {
+    setShared("limits.readings", {
+      claude: Object.fromEntries(this.providers.claude),
+      codex: Object.fromEntries(this.providers.codex),
+      agy: this.providers.agy,
+    });
+  }
+
   refreshClaude(cx) {
     if (checking()) return;
     cx.spawn(async (cx) => {
@@ -157,6 +166,7 @@ export default class Limits extends View {
           const r = await exec(`${appHome()}/mods/limits/claude-usage.sh`, dir ? [dir] : [], { timeout: 40_000 });
           const claude = r.code === 0 ? parseClaude(r.stdout.trim()) : null;
           if (claude) this.providers.claude.set(dir, claude); // keep the last good answer on failure
+          this.publish();
         } catch (e) {
           console.log(`limits: claude ${accountName(dir)}: ${e}`);
         }
@@ -183,6 +193,7 @@ export default class Limits extends View {
             codex.set(dir === `${home()}/.codex` ? "" : dir, parseCodex(row.slice(tab + 1)));
           }
           this.providers.codex = codex;
+          this.publish();
         } catch (e) {
           console.log(`limits: codex: ${e}`);
         }
