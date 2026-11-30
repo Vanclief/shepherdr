@@ -1,18 +1,25 @@
 package main
 
 // Moods: a playlist played three ways (random, loop, discover) and songs to
-// suggest for it. Spotify has no recommendations any more, so a suggestion is
-// a song by one of the mood's own artists that isn't in it yet.
+// suggest for it. Spotify has no recommendations any more, so Claude (the
+// claude command, when it's installed) picks songs by other artists that fit
+// the mood; without it, a suggestion is a song by one of the mood's own
+// artists that isn't in it yet.
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"math/big"
 	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 )
 
 func randInt(n int) int {
@@ -94,23 +101,131 @@ func searchTracks(q string) ([]spotifyTrack, error) {
 	return r.Tracks.Items, err
 }
 
-// suggest finds up to n songs by the mood's artists that aren't in it. It
-// searches a few of its most frequent artists, picked at random so each ask
-// brings different ones; artists is how many (one search each).
+// suggest finds up to n songs that fit the mood and aren't in it: Claude's
+// picks, or else songs by its own artists, as many as artists (one search each).
 func suggest(id string, n, artists int) ([]trackOut, error) {
 	items, err := playlistItems([]string{id})
 	if err != nil {
 		return nil, err
 	}
+	if len(items) == 0 {
+		return []trackOut{}, nil
+	}
 	have := map[string]bool{}
-	counts := map[string]int{}
 	for _, t := range items {
 		have[t.URI] = true
 		have[strings.ToLower(t.Name+"|"+t.Artists)] = true
-		counts[strings.Split(t.Artists, ", ")[0]]++
 	}
-	if len(counts) == 0 {
-		return []trackOut{}, nil
+	out := agentSuggest(id, items, have, n)
+	if len(out) > 0 {
+		return out, nil
+	}
+	return artistSuggest(items, have, n, artists)
+}
+
+// agentSuggest finds Claude's picks on Spotify, skipping any it can't find.
+func agentSuggest(id string, items []trackOut, have map[string]bool, n int) []trackOut {
+	// Ask for a few more: some picks aren't on Spotify.
+	picks := agentPicks(playlistName(id), items, n+n/2+1)
+	out := []trackOut{}
+	for _, p := range picks {
+		if len(out) == n {
+			break
+		}
+		found, err := searchTracks(fmt.Sprintf("track:%q artist:%q", p.title, p.artist))
+		if err != nil {
+			continue
+		}
+		for _, t := range found {
+			o := t.out()
+			key := strings.ToLower(o.Name + "|" + o.Artists)
+			if have[o.URI] || have[key] || !strings.Contains(strings.ToLower(o.Artists), strings.ToLower(p.artist)) {
+				continue
+			}
+			have[o.URI] = true
+			have[key] = true
+			out = append(out, o)
+			break
+		}
+	}
+	return out
+}
+
+type pick struct{ artist, title string }
+
+// agentPicks asks Claude for n songs by other artists that fit the mood, or
+// nil when it can't.
+func agentPicks(mood string, items []trackOut, n int) []pick {
+	bin := claudePath()
+	if bin == "" {
+		return nil
+	}
+	songs := make([]string, len(items))
+	for i, t := range items {
+		songs[i] = t.Artists + " — " + t.Name
+	}
+	shuffle(songs)
+	if len(songs) > 150 {
+		songs = songs[:150]
+	}
+	prompt := fmt.Sprintf("A playlist called %q has these songs:\n%s\n\n"+
+		"Suggest %d other songs that fit it, by artists who aren't in it, mixing well-known and lesser-known ones. "+
+		"One per line as Artist — Title, and nothing else.", mood, strings.Join(songs, "\n"), n)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin, "-p", "--tools", "", "--model", "sonnet", "--no-session-persistence",
+		"--system-prompt", "You pick music for playlists.")
+	cmd.Stdin = strings.NewReader(prompt)
+	cmd.Dir = os.TempDir()
+	data, err := cmd.Output()
+	if err != nil {
+		return nil
+	}
+	var picks []pick
+	for _, line := range strings.Split(string(data), "\n") {
+		artist, title, ok := strings.Cut(strings.Trim(line, " -*\t"), " — ")
+		if !ok {
+			continue
+		}
+		picks = append(picks, pick{strings.TrimSpace(artist), strings.TrimSpace(title)})
+	}
+	return picks
+}
+
+// claudePath is the claude command: on the PATH, or where its installer puts
+// it, since an app started from the Dock has a short PATH.
+func claudePath() string {
+	bin, err := exec.LookPath("claude")
+	if err == nil {
+		return bin
+	}
+	home, _ := os.UserHomeDir()
+	bin = filepath.Join(home, ".local", "bin", "claude")
+	_, err = os.Stat(bin)
+	if err != nil {
+		return ""
+	}
+	return bin
+}
+
+func playlistName(id string) string {
+	status, data, err := call("GET", "/playlists/"+url.PathEscape(id)+"?fields=name", nil)
+	if err != nil || status != 200 {
+		return ""
+	}
+	var p struct {
+		Name string `json:"name"`
+	}
+	json.Unmarshal(data, &p)
+	return p.Name
+}
+
+// artistSuggest picks songs by a few of the mood's most frequent artists,
+// picked at random so each ask brings different ones.
+func artistSuggest(items []trackOut, have map[string]bool, n, artists int) ([]trackOut, error) {
+	counts := map[string]int{}
+	for _, t := range items {
+		counts[strings.Split(t.Artists, ", ")[0]]++
 	}
 	names := make([]string, 0, len(counts))
 	for a := range counts {
@@ -159,12 +274,12 @@ func suggestCmd(args []string) ([]trackOut, error) {
 	return suggest(playlistID(args[0]), n, 3)
 }
 
-// discover plays only songs that aren't in the mood: suggestions, shuffled.
+// discover plays only songs that aren't in the mood: suggestions.
 func discover(args []string) (map[string]any, error) {
 	if len(args) != 1 {
 		return nil, errors.New("discover takes a playlist")
 	}
-	found, err := suggest(playlistID(args[0]), 50, 6)
+	found, err := suggest(playlistID(args[0]), 30, 6)
 	if err != nil {
 		return nil, err
 	}

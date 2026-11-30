@@ -91,7 +91,7 @@
     },
     {
       "name": "spotify_play_mood",
-      "description": "Play a playlist in a mode: random (its songs shuffled, repeating), loop (in order, repeating) or discover (only songs not in it, by its artists).",
+      "description": "Play a playlist in a mode: random (its songs shuffled, repeating), loop (in order, repeating) or discover (only songs not in it that fit it, picked by Claude).",
       "inputSchema": {
         "type": "object",
         "properties": {

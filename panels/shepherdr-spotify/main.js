@@ -453,7 +453,7 @@ export default class Spotify extends View {
     const mood = this.mood();
     if (!mood) return;
     this.discoverFor = m === "discover" ? mood.id : null;
-    this.command(cx, m === "discover" ? ["discover", mood.id] : ["mode", mood.id, m], 90000);
+    this.command(cx, m === "discover" ? ["discover", mood.id] : ["mode", mood.id, m], 120000);
   }
 
   // The mood on top: an icon tile, its name, songs and length (click to pick
@@ -469,7 +469,7 @@ export default class Spotify extends View {
 
     const MODES = [
       { id: "random", label: "Random", tip: "The mood's songs, shuffled", color: t.foreground },
-      { id: "discover", label: "Discover", tip: "Only songs not in the mood, by its artists", color: PINK },
+      { id: "discover", label: "Discover", tip: "Only songs not in the mood that fit it, picked by Claude", color: PINK },
       { id: "loop", label: "Loop", tip: "The mood's songs in order, again and again", color: t.ansi4 },
     ];
     const modes = h_flex().h(36).p(3).gap(3).rounded(10).bg(t.raised)
@@ -502,8 +502,9 @@ export default class Spotify extends View {
       .when(Boolean(mood) && !this.picking, (el) => el.child(modes));
   }
 
-  // Suggestions: a few songs by the mood's artists that aren't in it, and
-  // the artists themselves, to list more of their songs. Also called while
+  // Suggestions: a few songs that fit the mood and aren't in it (Claude's
+  // picks, or by its own artists without Claude), and the mood's artists, to
+  // list more of their songs. Also called while
   // drawing, like load.
   loadSuggestions(cx) {
     const mood = this.mood();
@@ -511,7 +512,7 @@ export default class Spotify extends View {
     this.suggesting = true;
     this.suggestFor = mood.id;
     cx.spawn(async (cx) => {
-      const out = await this.helper(["suggest", mood.id, "3"], 60000);
+      const out = await this.helper(["suggest", mood.id, "3"], 90000);
       this.suggesting = false;
       if (mood.id !== this.moodId()) return;
       if (out.error) this.error = out.error; else this.suggestions = out;

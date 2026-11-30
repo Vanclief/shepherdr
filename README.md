@@ -144,7 +144,7 @@ Click its name to pick another or make a new one; the list keeps your Spotify
 folders, read from the Spotify app on this Mac (the Web API doesn't show
 them). Under it, three ways to play
 it: **Random** (its songs, shuffled), **Discover** (only songs that aren't in
-it, by its artists) and **Loop** (its songs in order). Each repeats.
+it but fit it) and **Loop** (its songs in order). Each repeats.
 
 Then the player: the song, play, pause and skip, the volume, and a big **Add
 me** (or **Remove me** when the song is already in the mood). The chip in the
@@ -152,10 +152,12 @@ header says where it plays; click it to move playback to another device (your
 phone, a speaker, **This Mac**, which starts the Spotify app in the
 background). With nothing playing, play starts on this Mac.
 
-**Suggestions** shows three songs by the mood's artists that aren't in it yet
+**Suggestions** shows three songs that fit the mood and aren't in it yet
 (**New** for others), and **More by** lists an artist's songs: the one playing
-and the mood's most frequent. Spotify no longer offers recommendations, so the
-mood's own artists are where suggestions come from.
+and the mood's most frequent. Spotify no longer offers recommendations, so
+Claude picks them (the `claude` command, if it's installed): it reads the mood
+and finds artists who aren't in it yet. Without it, suggestions and Discover
+come from the mood's own artists.
 
 Below, **Find songs** searches, and the list shows the mood's songs (or the
 results). Every song has one button that says what it does: **Add**, or
