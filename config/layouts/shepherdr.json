@@ -169,7 +169,17 @@
             }
           ],
           "padding": 8,
-          "gap": 8
+          "gap": 8,
+          "floating": [
+            {
+              "id": "personalos",
+              "content": {
+                "mod": "shepherdr-personalos"
+              },
+              "edge": "top",
+              "align": "end"
+            }
+          ]
         },
         {
           "id": "status-row",

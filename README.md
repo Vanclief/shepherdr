@@ -21,6 +21,7 @@ notifications that say which conversation finished.
 | `shepherdr-chrome` | sidebar | Herdr's sidebar header, saying Shepherdr. |
 | `shepherdr-spaces` | sidebar | Herdr's Spaces list with the machine names in blue. |
 | [`shepherdr-claude-account`](#shepherdr-claude-account) | popup | Moves the focused Claude Code conversation to another account (when one runs out), back into the same conversation. |
+| [`shepherdr-personalos`](#shepherdr-personalos) | floating card | The changes agents ask PersonalOS for, each waiting for your Approve or Reject. Shows only while something waits. |
 | [`shepherdr-pane`](#shepherdr-pane) | panes | Herdr's pane bar with the Claude Code conversation's model, effort, context left and account. Can sit at the bottom of the pane. |
 | `shepherdr-auto-width` | panes | Keeps each terminal about 1000px wide and widens the tab before a split. |
 | [`shepherdr-prefix`](#optional-tmux--vim-keys) | keys | Optional: tmux-style `ctrl-s` prefix with vim-style moves. |
@@ -76,6 +77,12 @@ live; if it rejects one, it says why in `shepherdr.error`. Take what you want:
   `"position": "bottom"` to put it under the pane. It needs one line in your
   Claude Code status line ([below](#shepherdr-pane)).
 - **Notifications:** add `"toast": "shepherdr-toast"` at the layout's root.
+- **PersonalOS approvals:** add to the `work-body` row:
+  ```json
+  "floating": [
+    { "id": "personalos", "content": { "mod": "shepherdr-personalos" }, "edge": "top", "align": "end" }
+  ]
+  ```
 - **Agents panel:** set the `agents` block's content to `{ "mod": "shepherdr-agents" }`.
 - **Spaces list:** set the `spaces` block's content to `{ "mod": "shepherdr-spaces" }`.
 - **Sidebar header:** set the `brand` block's content to `{ "mod": "shepherdr-chrome" }`.
@@ -207,6 +214,22 @@ Open it with `ctrl-s a` or "Switch Claude account" in the palette, and pick an
 account: it ends Claude Code in that pane and starts it again on the new
 account, in the same conversation. A new conversation with nothing sent yet
 isn't saved, so the new account starts a new one. The status bar follows.
+
+### shepherdr-personalos
+
+PersonalOS is a local server that holds your values, beliefs, rules,
+processes, decisions and log. Agents connect to it over MCP: they read at
+once, but a change (a new rule, a belief's status) waits there until you
+decide. This card shows each waiting change: what the agent wants, which
+agent, the fields it sets and, for a change to something that exists, what
+it was. **Approve** applies it and the agent gets the result; **Reject**
+drops it and the agent is told. With nothing waiting the card is not drawn,
+and a new request plays the "blocked" sound.
+
+It asks `http://localhost:8080` every two seconds; give the block
+`"props": { "url": "…" }` for another address. For keys, bind
+`shepherdr-personalos.approve` and `shepherdr-personalos.reject`: they decide
+the oldest waiting change.
 
 ### Account names and colors
 
