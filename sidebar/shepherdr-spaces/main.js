@@ -397,7 +397,8 @@ export default class Spaces extends View {
       const folded = this.folded.has(m);
       const icon = svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(13).flex_none();
       const badge = div().absolute().right(-3).bottom(-2).size(6).rounded(3).border_1().border_color(t.chrome).bg(connected ? t.ansi2 : t.dim);
-      const head = h_flex().id(`machine-${m ?? "local"}`).h(26).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().text_size(11).text_color(t.dim)
+      const head = h_flex().id(`machine-${m ?? "local"}`).h(collapsed ? 26 : 30).flex_none().px(collapsed ? 0 : 8).gap(collapsed ? 7 : 8).items_center().text_size(11).text_color(t.dim)
+        .when(!collapsed, el => el.rounded(8))
         .when(collapsed, el => el.mt(4).w(RAIL_CELL).justify_center().rounded(6).tooltip(login ? `${m} needs a login: run ${login}. Click for Copy.` : m ? `${m} · ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}` : this.host))
         .cursor_pointer().hover(s => s.bg(t.hover)).relative()
         // Drag a header onto another to move that machine there.
@@ -430,9 +431,15 @@ export default class Spaces extends View {
         .when(machine?.keeps_running_after_logout === false, el => el.child(div().id(`machine-logout-${m}`)
           .flex_none().text_color(t.blocked).tooltip("Agents stop when you disconnect. Click for the fix.")
           .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "machine-add", kind: "dialog", width: 560 }); }).child("⚠")))
-        .when(!collapsed, el => el.child(icon))
         .when(collapsed, el => el.child(div().relative().flex_none().child(icon).when(Boolean(m), el => el.child(badge))))
-        .when(!collapsed, el => el.child(div().flex_1().truncate().text_color(t.accent).child(m ?? this.host))
+        // Expanded, it reads as the tree's parent row: disclosure chevron, an icon tile with an on/off dot, the name at a space's size.
+        .when(!collapsed, el => el
+          .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(12).flex_none().text_color(t.muted))
+          .child(h_flex().relative().size(20).flex_none().rounded(5).border_1().border_color(t.border).bg(connected ? t.raised : t.chrome)
+            .items_center().justify_center()
+            .child(svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(13).text_color(connected ? t.accent : t.dim))
+            .child(div().absolute().right(-3).bottom(-3).size(8).rounded(4).border_2().border_color(t.chrome).bg(connected ? t.ansi2 : t.dim)))
+          .child(div().flex_1().min_w(0).truncate().text_size(13).font_semibold().text_color(connected ? t.accent : t.dim).child(m ?? this.host))
           .when(!connected && !rebuilt && !login, el => el.child(div().flex_none().child((machine?.state ?? "asleep").replace(/_/g, " "))))
           .when(rebuilt, el => el.child(h_flex().flex_none().gap(3).items_center()
             .child(div().max_w(140).truncate().child(repair?.error || "rebuilt ·"))
@@ -441,10 +448,11 @@ export default class Spaces extends View {
               .tooltip(repair?.error || "This machine was rebuilt or replaced. Click to connect to the new one.")
               .on_click((_e, cx) => { cx.stop_propagation(); this.reconnect(machine, cx); })
               .child(repair?.busy ? "Connecting…" : "Connect"))))
-          .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).hover(s => s.bg(t.hover).text_color(t.foreground))
-            .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child("+")))
-          .child(div().size(6).rounded(3).flex_none().bg(connected ? t.ansi2 : t.dim))
-          .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11).flex_none()));
+          .when(connected, el => el.child(h_flex().id(`machine-add-${m ?? "local"}`).size(20).flex_none().items_center().justify_center().rounded(5)
+            .hover(s => s.bg(t.hover).text_color(t.foreground))
+            .tooltip(`New space on ${m ?? "this computer"}`)
+            .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); })
+            .child(svg("mods/workspace-chrome/plus.svg").size(12)))));
       const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().rounded(7)
         .text_size(12).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
         .on_click(() => run("space.new", { machine: m ?? "" }))
@@ -462,7 +470,13 @@ export default class Spaces extends View {
             .text_size(11).text_color(t.foreground).bg(t.raised).cursor_pointer().hover(s => s.bg(t.hover))
             .on_click((_e, cx) => { cx.stop_propagation(); cx.write_to_clipboard(login); this.copiedLogin = login; cx.notify(); })
             .child(this.copiedLogin === login ? "Copied" : "Copy")))] : [];
-      const items = [cell(head), ...guidance, ...(folded ? [] : mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : cell(empty)])];
+      // Expanded, the machine's rows hang off a guide line under its chevron; the last one's stops halfway, like a tree's.
+      const kids = folded ? [] : mine.length ? mine.map(r => [draw(r), rowHeight(r)]) : [[loading(m) ? loadingRow(m) : cell(empty), 28]];
+      const branch = ([el, h], n) => collapsed ? el : h_flex().flex_none()
+        .child(div().relative().w(18).h(h).flex_none()
+          .child(div().absolute().left(13).top(0).w(1).h(n === kids.length - 1 ? h / 2 : h).bg(t.border)))
+        .child(el.flex_1().min_w(0));
+      const items = [cell(head), ...guidance, ...kids.map(branch)];
       const first = folded ? -1 : mine.findIndex(r => r.w.active);
       if (first >= 0) this.activeAt = before + 1 + guidance.length + first;
       before += items.length;
