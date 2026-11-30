@@ -39,7 +39,7 @@ function folder(cwd) {
   return cwd === h ? "~" : cwd.startsWith(h + "/") ? "~" + cwd.slice(h.length) : cwd;
 }
 
-// ~/.claude-emma is "emma"; ~/.claude (or no CLAUDE_CONFIG_DIR) is "main", as in the usage panel.
+// ~/.claude-work is "work"; ~/.claude (or no CLAUDE_CONFIG_DIR) is "main", as in the usage panel.
 const accountName = (dir) => dir?.match(/\/\.claude-([^/]+)\/?$/)?.[1] ?? "main";
 // Names and colors given to accounts, in accounts.json in Herdr's folder:
 // { "claude": { "main": { "name": "Personal", "color": "blue" } } }, keyed by the

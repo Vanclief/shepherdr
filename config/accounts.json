@@ -1,8 +1,7 @@
 {
   "claude": {
     "main": { "name": "Personal", "color": "green" },
-    "emma": { "name": "Emma", "color": "#7C2DD1" },
-    "oz": { "name": "OZ", "color": "#4E5EE4" }
+    "work": { "name": "Work", "color": "purple" }
   },
   "codex": {
     "main": { "name": "Personal", "color": "green" }
