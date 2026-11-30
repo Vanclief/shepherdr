@@ -1,13 +1,11 @@
 # shepherdr
 
 Mods for the [Herdr](https://herdr.dev) desktop app, for running many coding
-agents (Claude Code, Codex, Antigravity) at once: see their plan limits and
-which account will run out first, the PRs of the repo you're in, and
-notifications that say which conversation finished.
+agents at once.
 
-![Herdr with the Usage panel, the PRs and Usage buttons, and plan limits in the status bar](docs/screenshot.jpg)
+![Herdr with shepherdr: the agents in the sidebar, a Claude Code pane with its model, effort and context in the pane bar, the Usage panel on the right, the machine and plan limits in the status bar](docs/screenshot.jpg)
 
-## What's inside
+## The mods
 
 | Mod | Where | What it does |
 | --- | --- | --- |
@@ -97,21 +95,16 @@ For tmux and vim hands. Add to the `"global"` section of
 "cmd-d": "shepherdr-auto-width.split-right"
 ```
 
-`ctrl-s` opens a bar of one-key actions, like a tmux prefix:
-
-![The ctrl-s prefix bar](docs/prefix.png)
-
-`h` `j` `k` `l` move between panes and spaces, `n` / `p` change tabs, `%` and `"`
+`ctrl-s` opens a bar of one-key actions, like a tmux prefix. `h` `j` `k` `l` move between panes and spaces, `n` / `p` change tabs, `%` and `"`
 split like tmux, `z` zooms, `a` switches the Claude account, `g` shows the
 PRs panel. `cmd-d` splits right through `shepherdr-auto-width`, so the new pane doesn't
 squeeze the first one. Neither is needed for the mods to work.
 
-## The mods
+## Mod by mod
 
 ### shepherdr-usage
 
-The Usage panel: one card per account, grouped by provider
-(screenshot at the top). Each limit window, read by the `shepherdr-limits` status bar,
+The Usage panel: one card per account, grouped by provider. Each limit window, read by the `shepherdr-limits` status bar,
 shows how full it is, the time until it resets (hover for the day and
 hour), and a tick where an even pace would be by now: a bar past its tick is
 going too fast. When a window of a day or more would run out before it resets
@@ -123,8 +116,6 @@ the pace is noise.
 The account the status bar shows has a border in its own color.
 
 ### shepherdr-prs
-
-<img src="docs/prs.png" alt="Pull requests panel" width="400">
 
 Runs `gh pr list` in the focused pane's folder (on the machine its space is
 on), every two minutes. Each folder's list is kept (in `shared.json`), so
@@ -219,9 +210,7 @@ failed call. `timeout` is in seconds (default 60).
 
 ### shepherdr-tabs
 
-<img src="docs/tab-bar.png" alt="PRs and Usage buttons in the tab bar" width="280">
-
-A copy of Herdr's tab bar (`tabs` 0.1.18) with the two buttons added. Like
+A copy of Herdr's tab bar (`tabs` 0.1.18) with the panel buttons added. Like
 Files and Changes, the side panel you open is remembered per space. Being a
 copy, it doesn't get Herdr's later changes to the tab bar.
 
@@ -289,8 +278,6 @@ within a minute and a half. It stops idle sleep only: closing a MacBook's lid
 still sleeps it, unless it's on power with an external display.
 
 ### shepherdr-toast
-
-<img src="docs/toast.png" alt="A notification" width="320">
 
 Herdr's agent notifications say "Claude finished" over "space / tab". This one
 leads with the conversation's title (in the color of its dot), then the machine (blue) and space, then
