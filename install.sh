@@ -65,6 +65,8 @@ if [ "${1:-}" = "--config" ]; then for src in "$repo"/config/*.json "$repo"/conf
   rel=${src#"$repo"/config/}
   link="$app/$rel"
   mkdir -p "$(dirname "$link")"
+  # Account names are personal: a real accounts.json there stays as it is.
+  if [ "$rel" = accounts.json ] && [ -e "$link" ] && [ ! -L "$link" ]; then echo "kept your accounts.json"; continue; fi
   if [ -e "$link" ] && [ ! -L "$link" ]; then mv "$link" "$link.orig"; fi
   ln -sfn "$src" "$link"
   echo "linked $rel -> config/$rel"

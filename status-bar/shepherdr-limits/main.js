@@ -32,7 +32,7 @@ done`;
 // Extra Claude accounts: ~/.claude-<name> folders that hold a login file.
 const CLAUDE_ACCOUNTS_SCRIPT = `for h in "$HOME"/.claude-*; do [ -f "$h/.claude.json" ] && printf '%s\\n' "$h"; done; true`;
 
-// "~/.claude-oz" -> "oz"; the default home ("" for Claude) -> "main".
+// "~/.claude-work" -> "work"; the default home ("" for Claude) -> "main".
 const accountName = (dir) => (dir ? dir.replace(/^.*\/\.[a-z]+-/, "") : "main");
 
 // Names and colors given to accounts, in accounts.json in Herdr's folder:
