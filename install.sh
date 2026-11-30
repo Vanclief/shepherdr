@@ -23,6 +23,17 @@ for json in "$repo"/*/*/mod.json; do
   echo "linked $name -> ${dir#"$repo"/}"
 done
 
+# The Spotify panel talks to Spotify through a small Go helper, and agents
+# reach the mods' tools through shepherdr-mcp; both are Go.
+if command -v go >/dev/null 2>&1; then
+  if (cd "$repo/panels/shepherdr-spotify" && go build -o shepherdr-spotify .); then echo "built shepherdr-spotify helper"
+  else echo "shepherdr-spotify: go build failed" >&2; fi
+  if (cd "$repo/mcp" && go build -o shepherdr-mcp .); then echo "built shepherdr-mcp: $repo/mcp/shepherdr-mcp"
+  else echo "shepherdr-mcp: go build failed" >&2; fi
+else
+  echo "Go not found; install it and run again for the Spotify panel and shepherdr-mcp" >&2
+fi
+
 # With --config, my own Herdr config too (config/<path> ->
 # ~/.config/herdr-app/<path>). A file Herdr made before is kept as <path>.orig.
 app="$HOME/.config/herdr-app"

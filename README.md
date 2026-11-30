@@ -13,7 +13,8 @@ notifications that say which conversation finished.
 | --- | --- | --- |
 | [`shepherdr-usage`](#shepherdr-usage) | side panel | Every Claude, Antigravity and Codex account with each limit window (how full, how fast it's going, when it resets or runs out). Tells you which account has room and which will run out early. |
 | [`shepherdr-prs`](#shepherdr-prs) | side panel | The open pull requests of the repo the focused pane is in: checks, review state, your branch's PR first. Click one to open it. |
-| [`shepherdr-tabs`](#shepherdr-tabs) | tab bar | Herdr's tab bar with **PRs** and **Usage** buttons next to Files and Changes. |
+| [`shepherdr-spotify`](#shepherdr-spotify) | side panel | Build playlists as moods: pick one, find songs like it, add or remove each with one click. A compact player on top (play/pause/skip, volume, where it plays). Agents can play, search and make playlists through [`shepherdr-mcp`](#shepherdr-mcp). |
+| [`shepherdr-tabs`](#shepherdr-tabs) | tab bar | Herdr's tab bar with **PRs**, **Usage** and **Spotify** buttons next to Files and Changes. |
 | [`shepherdr-limits`](#shepherdr-limits) | status bar | Plan limits for Claude Code, Antigravity and Codex: bars that turn yellow, orange and red, and the time until each window resets. With several accounts, click the provider to pick which one it shows. |
 | [`shepherdr-status`](#shepherdr-status) | status bar | The machine the shown space is on, with its CPU, RAM and GPU use (macOS or Linux, nothing to install there), a cup that keeps this computer awake, the branch, and how many agents need you. |
 | [`shepherdr-toast`](#shepherdr-toast) | notifications | Notifications that lead with the conversation's title, then the machine and space, then the agent. |
@@ -28,7 +29,8 @@ notifications that say which conversation finished.
 ## Install
 
 Needs Herdr, and for some mods: [`gh`](https://cli.github.com) (logged in)
-for `shepherdr-prs`, `jq` for Antigravity limits.
+for `shepherdr-prs`, `jq` for Antigravity limits, [Go](https://go.dev) and
+Spotify Premium for `shepherdr-spotify`.
 [`watchman`](https://facebook.github.io/watchman/) is optional and gives
 hot reload while you edit the mods.
 
@@ -52,13 +54,14 @@ herdr-app do layout.clone '{"name":"main","as":"shepherdr"}'
 Then edit `~/.config/herdr-app/layouts/shepherdr.json`. Herdr applies each save
 live; if it rejects one, it says why in `shepherdr.error`. Take what you want:
 
-- **Tab bar with PRs and Usage buttons:** set the `tabs` block's content to
+- **Tab bar with PRs, Usage and Spotify buttons:** set the `tabs` block's content to
   `{ "mod": "shepherdr-tabs" }`.
-- **PRs and Usage panels:** add two children to the `panel-body` stack, next to
-  `files` and `changes`:
+- **PRs, Usage and Spotify panels:** add these children to the `panel-body`
+  stack, next to `files` and `changes`:
   ```json
   { "id": "prs", "type": "block", "content": { "mod": "shepherdr-prs" } },
-  { "id": "usage", "type": "block", "content": { "mod": "shepherdr-usage" } }
+  { "id": "usage", "type": "block", "content": { "mod": "shepherdr-usage" } },
+  { "id": "spotify", "type": "block", "content": { "mod": "shepherdr-spotify" } }
   ```
 - **Status bar with limits:** replace the `status` block (the one with
   `workspace-status`) with this row:
@@ -126,6 +129,88 @@ Runs `gh pr list` in the focused pane's folder (on the machine its space is
 on), every minute and when you change folder. The dot is the checks: red
 failing, blue running, green passing, gray none. The PR for your current branch
 comes first. Open it with the **PRs** button or `ctrl-s g`.
+
+### shepherdr-spotify
+
+Open it with the **Spotify** button. The first time, it walks you through
+connecting your account: create an app in
+[Spotify's developer dashboard](https://developer.spotify.com/dashboard) (Spotify
+asks for Premium), set its redirect URI to `http://127.0.0.1:8888/callback`,
+paste its Client ID in the panel and log in. The login is kept in
+`~/.config/shepherdr-spotify/`.
+
+On top is the **mood**: one of your playlists, with its songs and length.
+Click its name to pick another or make a new one; the list keeps your Spotify
+folders, read from the Spotify app on this Mac (the Web API doesn't show
+them). Under it, three ways to play
+it: **Random** (its songs, shuffled), **Discover** (only songs that aren't in
+it, by its artists) and **Loop** (its songs in order). Each repeats.
+
+Then the player: the song, play, pause and skip, the volume, and a big **Add
+me** (or **Remove me** when the song is already in the mood). The chip in the
+header says where it plays; click it to move playback to another device (your
+phone, a speaker, **This Mac**, which starts the Spotify app in the
+background). With nothing playing, play starts on this Mac.
+
+**Suggestions** shows three songs by the mood's artists that aren't in it yet
+(**New** for others), and **More by** lists an artist's songs: the one playing
+and the mood's most frequent. Spotify no longer offers recommendations, so the
+mood's own artists are where suggestions come from.
+
+Below, **Find songs** searches, and the list shows the mood's songs (or the
+results). Every song has one button that says what it does: **Add**, or
+**Remove** when it's in the mood. A removed song stays in the list, dimmed, so
+you can add it back. Click a song to play it; in the mood's list it plays the
+mood from there.
+
+The mood you picked is remembered. The cover of what's playing is kept in
+`~/.config/herdr-app/data/shepherdr-spotify/` (only the latest one), because
+the panel can only draw images under `~/.config/herdr-app`.
+
+`install.sh` builds the Go helper the panel runs (`shepherdr-spotify`); after
+editing the `.go` files, run it again.
+
+Its [`shepherdr-mcp`](#shepherdr-mcp) tools (in `mcp.json`) let an agent see
+what's playing, search, play, queue, skip, set the volume, move playback to
+another device, list playlists and their tracks, create playlists and add or
+remove their songs. Spotify
+has no recommendations any more, so the agent picks the tracks and Spotify
+finds them. An agent can only change playlists it created; your own are
+read-only to it (the panel can change them).
+
+### shepherdr-mcp
+
+One MCP server for every shepherdr mod, so each agent registers it once.
+It has no tools of its own: an installed mod with an `mcp.json` next to its
+`mod.json` brings them, named after the mod (`spotify_play`). A call runs the
+command the tool names in the mod's folder and returns what it prints, so a
+mod's tools can be written in anything. `mcp.json` is read on every call:
+editing it or installing a mod needs no restart.
+
+`install.sh` builds it at `mcp/shepherdr-mcp`. Register it once per agent:
+
+```sh
+claude mcp add --scope user shepherdr -- ~/shepherdr/mcp/shepherdr-mcp
+codex mcp add shepherdr -- ~/shepherdr/mcp/shepherdr-mcp
+```
+
+An `mcp.json`:
+
+```json
+{ "tools": [ {
+  "name": "spotify_play",
+  "description": "Play a track, album or playlist",
+  "inputSchema": { "type": "object", "properties": { "items": { "type": "array", "items": { "type": "string" } } } },
+  "run": ["shepherdr-spotify", "play", "{items...}"],
+  "timeout": 120
+} ] }
+```
+
+In `run`, `{x}` becomes the argument `x`, and an element that names a missing
+argument is left out; `{x...}` as a whole element becomes one element per item
+of the array `x`. The first element is a file in the mod's folder, else a
+command on `PATH`. A command that exits non-zero is reported to the agent as a
+failed call. `timeout` is in seconds (default 60).
 
 ### shepherdr-tabs
 

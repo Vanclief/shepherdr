@@ -2,3 +2,5 @@
 gpui-kit.d.ts
 jsconfig.json
 .DS_Store
+panels/shepherdr-spotify/shepherdr-spotify
+mcp/shepherdr-mcp

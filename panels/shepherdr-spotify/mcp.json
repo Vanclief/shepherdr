@@ -1,0 +1,345 @@
+{
+  "tools": [
+    {
+      "name": "spotify_now_playing",
+      "description": "What Spotify is playing: track, artist, album, progress, the device it plays on and its volume, and the album or playlist it plays from.",
+      "run": [
+        "shepherdr-spotify",
+        "now"
+      ]
+    },
+    {
+      "name": "spotify_search",
+      "description": "Search Spotify. Returns up to 10 results with their URIs. Spotify has no recommendations: to find music, search for artists and tracks you know fit.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Search text, e.g. \"Drexciya Bubble Metropolis\" or \"artist:Drexciya\""
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "track",
+              "album",
+              "artist",
+              "playlist"
+            ],
+            "description": "What to search for. Default track."
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "run": [
+        "shepherdr-spotify",
+        "search",
+        "{query}",
+        "{type}"
+      ]
+    },
+    {
+      "name": "spotify_play",
+      "description": "Play music. With no items, resume. One album, playlist or artist URI plays it from the start; tracks play in the order given. An item is a Spotify URI, an open.spotify.com link, or search text that plays the first track it finds. To play a playlist from one of its tracks, use spotify_play_from.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100
+          }
+        }
+      },
+      "run": [
+        "shepherdr-spotify",
+        "play",
+        "{items...}"
+      ],
+      "timeout": 120
+    },
+    {
+      "name": "spotify_play_from",
+      "description": "Play a playlist starting at one of its tracks.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "playlist": {
+            "type": "string",
+            "description": "Playlist ID, URI or link"
+          },
+          "track": {
+            "type": "string",
+            "description": "Track URI in that playlist"
+          }
+        },
+        "required": [
+          "playlist",
+          "track"
+        ]
+      },
+      "run": [
+        "shepherdr-spotify",
+        "play-in",
+        "{playlist}",
+        "{track}"
+      ]
+    },
+    {
+      "name": "spotify_play_mood",
+      "description": "Play a playlist in a mode: random (its songs shuffled, repeating), loop (in order, repeating) or discover (only songs not in it, by its artists).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "playlist": {
+            "type": "string",
+            "description": "Playlist ID, URI or link"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "random",
+              "loop",
+              "discover"
+            ]
+          }
+        },
+        "required": [
+          "playlist",
+          "mode"
+        ]
+      },
+      "run": [
+        "shepherdr-spotify",
+        "mode",
+        "{playlist}",
+        "{mode}"
+      ],
+      "timeout": 120
+    },
+    {
+      "name": "spotify_queue",
+      "description": "Add one track to the queue, after the current one. The item is a track URI, link, or search text.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "item"
+        ]
+      },
+      "run": [
+        "shepherdr-spotify",
+        "queue",
+        "{item}"
+      ]
+    },
+    {
+      "name": "spotify_pause",
+      "description": "Pause Spotify.",
+      "run": [
+        "shepherdr-spotify",
+        "pause"
+      ]
+    },
+    {
+      "name": "spotify_next",
+      "description": "Skip to the next track.",
+      "run": [
+        "shepherdr-spotify",
+        "next"
+      ]
+    },
+    {
+      "name": "spotify_previous",
+      "description": "Go back to the previous track.",
+      "run": [
+        "shepherdr-spotify",
+        "prev"
+      ]
+    },
+    {
+      "name": "spotify_set_volume",
+      "description": "Set the volume of the device Spotify plays on.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "percent": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "percent"
+        ]
+      },
+      "run": [
+        "shepherdr-spotify",
+        "volume",
+        "{percent}"
+      ]
+    },
+    {
+      "name": "spotify_list_devices",
+      "description": "The devices Spotify can play on, with their IDs, kind, volume and which one is playing. An entry with ID \"mac\" stands for this computer when Spotify isn't open on it.",
+      "run": [
+        "shepherdr-spotify",
+        "devices"
+      ]
+    },
+    {
+      "name": "spotify_move_playback",
+      "description": "Move playback to another device and play there. Use an ID from spotify_list_devices, or \"mac\" for this computer.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "device_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "device_id"
+        ]
+      },
+      "run": [
+        "shepherdr-spotify",
+        "transfer",
+        "{device_id}"
+      ],
+      "timeout": 60
+    },
+    {
+      "name": "spotify_list_playlists",
+      "description": "The user's playlists (theirs and the ones they follow) in their library's order, with ID, URI, owner, whether they're the user's own, track count and the folder they're in.",
+      "run": [
+        "shepherdr-spotify",
+        "playlists"
+      ]
+    },
+    {
+      "name": "spotify_playlist_tracks",
+      "description": "The tracks of one of the user's own or collaborative playlists. Spotify doesn't show the tracks of other people's playlists.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "playlist": {
+            "type": "string",
+            "description": "Playlist ID, URI or link"
+          }
+        },
+        "required": [
+          "playlist"
+        ]
+      },
+      "run": [
+        "shepherdr-spotify",
+        "playlist",
+        "{playlist}"
+      ]
+    },
+    {
+      "name": "spotify_create_playlist",
+      "description": "Create a private playlist with these tracks. Each track is a URI, link, or search text like \"Drexciya Bubble Metropolis\" (one search per text, so prefer URIs you already have). Returns what wasn't found.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "run": [
+        "shepherdr-spotify",
+        "create-playlist",
+        "--name={name}",
+        "--description={description}",
+        "{tracks...}"
+      ],
+      "timeout": 180
+    },
+    {
+      "name": "spotify_add_to_playlist",
+      "description": "Add tracks to a playlist created with spotify_create_playlist. Playlists the user made themselves are read-only here.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "playlist": {
+            "type": "string",
+            "description": "Playlist ID, URI or link"
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "playlist",
+          "tracks"
+        ]
+      },
+      "run": [
+        "shepherdr-spotify",
+        "add",
+        "{playlist}",
+        "{tracks...}"
+      ],
+      "timeout": 180
+    },
+    {
+      "name": "spotify_remove_from_playlist",
+      "description": "Remove tracks (URIs) from a playlist created with spotify_create_playlist. Playlists the user made themselves are read-only here.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "playlist": {
+            "type": "string",
+            "description": "Playlist ID, URI or link"
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "playlist",
+          "tracks"
+        ]
+      },
+      "run": [
+        "shepherdr-spotify",
+        "remove",
+        "{playlist}",
+        "{tracks...}"
+      ]
+    }
+  ]
+}
