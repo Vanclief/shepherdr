@@ -1,6 +1,6 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { exec, readTextFile, home, appHome, theme, checking, props, shared, setShared, openOverlay, closeOverlay, focused, panes } from "herdr";
+import { exec, readTextFile, home, appHome, theme, checking, props, shared, setShared, openOverlay, closeOverlay, focused, panes, run, settings } from "herdr";
 
 // Plan limits for Claude Code, Codex and Antigravity, one gauge per limit window
 // (5h, 7d, a model's own 7d), each with the time until it resets; the tooltip
@@ -15,6 +15,11 @@ import { exec, readTextFile, home, appHome, theme, checking, props, shared, setS
 // shows one account per provider; click the provider name to pick another.
 
 const FILES_MS = 60_000;
+
+// The layout block this bar sits in. It is resized to the bar's content, so the
+// status block beside it gets the rest and an account's name is never cut off.
+const BLOCK = "limits";
+const PAD = 14; // the root's px
 const CLAUDE_MS = 5 * 60_000;
 
 // One line per Codex home: "<home>\t<event>". Newest rollouts first; the
@@ -157,6 +162,16 @@ export default class Limits extends View {
     this.refreshFiles(cx);
     this.refreshClaude(cx);
     cx.timer.every(1500, (cx) => this.follow(cx));
+  }
+
+  // Sizes the block to the content's natural width. Herdr keeps the size with its
+  // layout clicks (layouts/.state), not in the layout file.
+  fit(width) {
+    if (checking()) return;
+    const want = Math.ceil(width / (Number(settings().zoom) || 1)) + 2 * PAD;
+    if (Math.abs(want - (this.fitted ?? 0)) <= 1) return;
+    this.fitted = want;
+    run("layout.resize", { id: BLOCK, px: want });
   }
 
   // Shows the account of the Claude Code in the focused pane, as the shepherdr-pane
@@ -303,10 +318,12 @@ export default class Limits extends View {
 
     const agy = this.providers.agy;
     const groups = [accountGroup("claude"), agy && group(agy, named(agy, "agy", ""), "agy"), accountGroup("codex")].filter(Boolean);
-    return h_flex().id("root").size_full().px(14).gap(18).items_center().justify_end()
+    return h_flex().id("root").size_full().px(PAD).items_center().justify_end()
       .bg(t.chrome).border_t(1).border_color(t.border).text_size(11.8)
-      .when(groups.length === 0, (el) => el.child(div().text_color(t.dim).child("no limits yet")))
-      .children(groups);
+      .child(h_flex().id("content").flex_none().gap(18).items_center()
+        .on_size_change((size) => this.fit(size.width))
+        .when(groups.length === 0, (el) => el.child(div().text_color(t.dim).child("no limits yet")))
+        .children(groups));
   }
 
   // The popup the provider name opens: each account with its plan and gauges.
