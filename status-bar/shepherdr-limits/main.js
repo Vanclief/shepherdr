@@ -160,7 +160,7 @@ export default class Limits extends View {
   }
 
   // Shows the account of the Claude Code in the focused pane, as the shepherdr-pane
-  // bar's status line hook saved it (~/.cache/herdr-claude/<terminal>.json).
+  // bar's status line hook saved it (~/.cache/herdr-agents/<terminal>.json).
   // Only when the pane or its account changes, so a pick from the menu holds
   // until then; elsewhere the bar keeps the last one.
   follow(cx) {
@@ -169,7 +169,7 @@ export default class Limits extends View {
     const term = pane?.terminal;
     if (pane?.app !== "claude-code" || !term || term.includes("/")) return;
     cx.spawn(async () => {
-      const text = await readTextFile(`${home()}/.cache/herdr-claude/${term}.json`).catch(() => null);
+      const text = await readTextFile(`${home()}/.cache/herdr-agents/${term}.json`).catch(() => null);
       let dir;
       try { dir = text ? JSON.parse(text).account ?? "" : null; } catch { return; }
       if (dir == null) return;

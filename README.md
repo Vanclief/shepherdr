@@ -22,7 +22,7 @@ notifications that say which conversation finished.
 | `shepherdr-chrome` | sidebar | Herdr's sidebar header, saying Shepherdr. |
 | `shepherdr-spaces` | sidebar | Herdr's Spaces list with the machine names in blue. |
 | [`shepherdr-claude-account`](#shepherdr-claude-account) | popup | Moves the focused Claude Code conversation to another account (when one runs out), back into the same conversation. |
-| [`shepherdr-pane`](#shepherdr-pane) | panes | Herdr's pane bar with the Claude Code conversation's model, effort, context left and account. Can sit at the bottom of the pane. |
+| [`shepherdr-pane`](#shepherdr-pane) | panes | Herdr's pane bar with the agent's model, effort and context left (Claude Code, Antigravity, pi and Codex), and the Claude account. Can sit at the bottom of the pane. |
 | `shepherdr-auto-width` | panes | Keeps each terminal about 1000px wide and widens the tab before a split. |
 | [`shepherdr-prefix`](#optional-tmux--vim-keys) | keys | Optional: tmux-style `ctrl-s` prefix with vim-style moves. |
 
@@ -74,10 +74,10 @@ live; if it rejects one, it says why in `shepherdr.error`. Take what you want:
   ```
   `shepherdr-auto-width` draws nothing; it only needs to be somewhere in the layout. Leave
   it out if you don't want it.
-- **Pane bar with Claude's model, effort, context and account:** in the
+- **Pane bar with the agent's model, effort and context:** in the
   `main` block's `pane.header`, set `content` to `{ "mod": "shepherdr-pane" }`, and
-  `"position": "bottom"` to put it under the pane. It needs one line in your
-  Claude Code status line ([below](#shepherdr-pane)).
+  `"position": "bottom"` to put it under the pane. Claude Code and Antigravity need one
+  line in their status line, and pi an extension ([below](#shepherdr-pane)).
 - **Notifications:** add `"toast": "shepherdr-toast"` at the layout's root.
 - **Agents panel:** set the `agents` block's content to `{ "mod": "shepherdr-agents" }`.
 - **Spaces list:** set the `spaces` block's content to `{ "mod": "shepherdr-spaces" }`.
@@ -241,24 +241,35 @@ Claude pane.
 
 ### shepherdr-pane
 
-The pane bar, with Claude Code's model, effort (green for low up to red for
-max), context left and account on the right. The % is the window left, as
-Claude Code shows it. Its color is how well the model still reads that much:
+The pane bar, with the agent's model, effort (green for low up to red for
+max) and context left on the right, plus the account for Claude Code. It works
+for Claude Code, Antigravity, pi and Codex, here or on another machine. The %
+is the window left, as Claude Code shows it. Its color is how well the model still reads that much:
 models read long contexts worse well before their window is full (see RULER,
 NoLiMa and Chroma's "Context Rot"), so it turns yellow at 100k tokens, orange
 at 150k and red at 200k, whatever the window. A small window also turns at
-half, three quarters and 90% used. Claude Code
-only tells its status line command these, so that command has to pass them on.
-In the script your `statusLine` runs, add:
+half, three quarters and 90% used.
 
-```sh
-printf '%s' "$input" | sh ~/.config/herdr-app/mods/shepherdr-pane/claude-statusline.sh
-```
+Each agent tells it differently, and each writes
+`~/.cache/herdr-agents/<terminal>.json` on the machine it runs on (nothing
+outside Herdr):
 
-where `$input` is the JSON Claude Code gave the script on stdin. It writes
-`~/.cache/herdr-claude/<terminal>.json` and does nothing outside Herdr. A pane
-shows its line after Claude Code's next reply there. Panes on other machines
-show the bar without it.
+- **Claude Code** tells only its status line command. In the script your
+  `statusLine` runs, add the line below, where `$input` is the JSON Claude Code
+  gave the script on stdin:
+
+  ```sh
+  printf '%s' "$input" | sh ~/.config/herdr-app/mods/shepherdr-pane/statusline.sh
+  ```
+
+- **Antigravity** the same way. `shepherdr-limits/agy-statusline.sh` already
+  calls it. On a machine without the mods, copy `statusline.sh` there and set
+  `"statusLine": { "type": "command", "command": "sh <its path>", "stack_with_default": true }`
+  in `~/.gemini/antigravity-cli/settings.json`.
+- **pi**: copy `pi-herdr.ts` into `~/.pi/agent/extensions/`. pi loads it when it starts.
+- **Codex** needs nothing: the bar reads the session log Codex has open.
+
+A pane shows its line after the agent's next reply there.
 
 ### shepherdr-status
 

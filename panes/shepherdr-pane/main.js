@@ -1,13 +1,16 @@
-// Herdr's pane bar (`pane`) with Claude Code's model, effort, context left and
-// account on the right, for panes running Claude Code. Those come from
-// claude-statusline.sh, which Claude Code's status line command calls; it keeps
-// them in ~/.cache/herdr-claude/<terminal>.json. Put the bar at the bottom with
-// "position": "bottom" in the layout's pane header.
+// Herdr's pane bar (`pane`) with the agent's model, effort and context left on
+// the right (and the account, for Claude Code), for panes running Claude Code,
+// Antigravity, pi or Codex, here or on another machine. Claude Code and
+// Antigravity hand them to statusline.sh from their status line command, and pi
+// to the pi-herdr.ts extension; both keep them in
+// ~/.cache/herdr-agents/<terminal>.json. Codex is read from the session log it
+// has open. Put the bar at the bottom with "position": "bottom" in the layout's
+// pane header.
 // Props from the app: { pane, terminal }. Click: focus the pane.
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { panes, props, run, theme, home, appHome, layout, readTextFile, checking } from "herdr";
+import { panes, props, run, theme, home, appHome, layout, readTextFile, checking, exec, hc } from "herdr";
 
 // Match the first visible tab frame, including the active child of a stack.
 function paneFrame(node) {
@@ -65,6 +68,28 @@ function contextTone(tokens, window) {
   const level = Math.max(STEPS.filter((n) => tokens >= n).length, [0.5, 0.75, 0.9].filter((n) => share >= n).length);
   return [GREEN, YELLOW, ORANGE, RED][level];
 }
+// The last turn's settings and token count from the Codex session log process $1
+// (or a child) has open, then the model's display name. Lines for read() to parse.
+const CODEX = `for p in "$1" $(pgrep -P "$1"); do
+  f=$(ls -l /proc/$p/fd 2>/dev/null | grep -o '/[^ ]*/rollout-[^ ]*\\.jsonl' | head -n1)
+  [ -n "$f" ] || f=$(lsof -Fn -p "$p" 2>/dev/null | sed -n 's/^n\\(.*rollout-.*\\.jsonl\\)$/\\1/p' | head -n1)
+  [ -n "$f" ] && break
+done
+[ -n "$f" ] || exit 0
+tail -c 4000000 "$f" | grep -F '"type":"turn_context"' | tail -n1
+tail -c 4000000 "$f" | grep -F '"type":"token_count"' | tail -n1
+m=$(tail -c 4000000 "$f" | grep -F '"type":"turn_context"' | tail -n1 | sed -n 's/.*"model":"\\([^"]*\\)".*/\\1/p')
+grep -A1 "\\"slug\\": \\"$m\\"" "$HOME/.codex/models_cache.json" 2>/dev/null | sed -n 's/.*"display_name": "\\(.*\\)".*/\\1/p' | head -n1`;
+function codexInfo(stdout) {
+  const [ctxLine, countLine, name] = stdout.split("\n");
+  try {
+    const turn = JSON.parse(ctxLine).payload;
+    const info = countLine ? JSON.parse(countLine).payload?.info : null;
+    return { model: name || turn.model, effort: turn.effort ?? null,
+      tokens: info?.last_token_usage?.total_tokens ?? null, window: info?.model_context_window ?? null };
+  } catch { return null; }
+}
+const AGENTS = ["claude-code", "antigravity", "pi", "codex"];
 const fmt = (n) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
 
 export default class Pane extends View {
@@ -80,23 +105,40 @@ export default class Pane extends View {
     return panes().find((p) => p.pane === props()?.pane);
   }
 
-  // Claude's latest status line, for Claude Code panes on this computer.
+  // The agent's latest model, effort and context, for agent panes.
   read(cx) {
     const p = this.me();
-    if (p?.app !== "claude-code" || !p.terminal || p.terminal.includes("/")) {
-      if (this.claude) { this.claude = null; cx.notify(); }
+    if (!AGENTS.includes(p?.app) || !p.terminal) {
+      if (this.claude) { this.claude = null; this.seen = null; cx.notify(); }
       return;
     }
+    if (this.busy) return;
+    this.busy = true;
     cx.spawn(async (cx) => {
-      const [text, accounts] = await Promise.all([
-        readTextFile(`${home()}/.cache/herdr-claude/${p.terminal}.json`).catch(() => null), readAccounts()]);
-      const seen = text + JSON.stringify(accounts);
-      if (seen === this.seen) return;
-      this.seen = seen;
-      this.accounts = accounts;
-      try { this.claude = text ? JSON.parse(text) : null; } catch { this.claude = null; }
-      cx.notify();
+      try {
+        const [text, accounts] = await Promise.all([this.fetch(p).catch(() => null), readAccounts()]);
+        const seen = p.terminal + text + JSON.stringify(accounts);
+        if (seen === this.seen) return;
+        this.seen = seen;
+        this.accounts = accounts;
+        try { this.claude = !text ? null : p.app === "codex" ? codexInfo(text) : JSON.parse(text); } catch { this.claude = null; }
+        cx.notify();
+      } finally { this.busy = false; }
     });
+  }
+
+  // What read() parses: the saved JSON, or for Codex the lines CODEX prints.
+  async fetch(p) {
+    const slash = p.terminal.indexOf("/");
+    const on = slash < 0 ? null : p.terminal.slice(0, slash);
+    const id = p.terminal.slice(slash + 1);
+    if (p.app === "codex") {
+      const pid = JSON.parse((await hc(["get", p.terminal])).stdout).foreground?.pid;
+      if (!pid) return null;
+      return (await exec("/bin/sh", ["-c", CODEX, "sh", String(pid)], { on, timeout: 5000 })).stdout.trim() || null;
+    }
+    if (!on) return readTextFile(`${home()}/.cache/herdr-agents/${id}.json`);
+    return (await exec("/bin/sh", ["-c", 'cat "$HOME/.cache/herdr-agents/$1.json" 2>/dev/null', "sh", id], { on, timeout: 5000 })).stdout || null;
   }
 
   button(t, id, icon, command, args) {
@@ -121,8 +163,8 @@ export default class Pane extends View {
     const tokens = typeof c.tokens === "number" ? c.tokens : null;
     const left = tokens == null || !c.window ? null : Math.max(0, Math.round(100 * (1 - tokens / c.window)));
     const color = left == null ? null : contextTone(tokens, c.window);
-    const account = look(t, this.accounts, "claude", accountName(c.account));
-    const tint = account.color ?? t.ansi3 ?? t.accent;
+    const account = c.account == null ? null : look(t, this.accounts, "claude", accountName(c.account));
+    const tint = account?.color ?? t.ansi3 ?? t.accent;
     return h_flex().flex_none().gap(10).items_center()
       .when(Boolean(c.model), (el) => el.child(div().text_color(t.foreground).child(c.model)))
       .when(Boolean(c.effort), (el) => el.child(div().px(6).h(18).flex().items_center().rounded(5)
@@ -132,8 +174,8 @@ export default class Pane extends View {
           .child(div().h_full().rounded(3).bg(color).w(`${Math.max(4, left)}%`)))
         .child(div().text_color(color).child(`${left}%`))
         .child(div().text_color(t.dim).child(`context · ${fmt(tokens)}`))))
-      .child(div().px(7).h(18).flex().items_center().rounded(9).bg(`${tint}26`).text_size(11).text_color(tint)
-        .child(account.name));
+      .when(Boolean(account), (el) => el.child(div().px(7).h(18).flex().items_center().rounded(9).bg(`${tint}26`)
+        .text_size(11).text_color(tint).child(account.name)));
   }
 
   render(cx) {
