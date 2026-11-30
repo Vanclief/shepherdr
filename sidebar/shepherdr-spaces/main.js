@@ -395,7 +395,7 @@ export default class Spaces extends View {
       const rebuilt = this.rebuilt(machine) || !!repair;
       const login = machine?.state === "needs_login" ? `hc machine login ${m}` : null;
       const folded = this.folded.has(m);
-      const tile = h_flex().relative().size(18).flex_none().rounded(5).border_1().border_color(t.border).bg(connected ? t.raised : t.chrome)
+      const tile = h_flex().relative().size(18).flex_none().rounded(5).when(!connected, el => el.border_1().border_color(t.border)).bg(connected ? t.done : t.chrome)
         .items_center().justify_center()
         .child(svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(12).text_color(connected ? "#ffffff" : t.dim));
       // The on/off dot: bright green when connected. Expanded, it ends the row, right of the +, red when unreachable; on the rail, on the tile's corner.
