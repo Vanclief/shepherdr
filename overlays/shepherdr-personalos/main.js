@@ -28,13 +28,20 @@ const TITLES = {
   "POST decisions": "New decision",
   "PUT decisions": "Outcome of decision",
   "POST log": "New log entry",
+  "POST notes": "New note",
 };
 // The order fields read in, whatever order they arrive in: what it is, then what it rests on.
-const ORDER = ["description", "trigger", "steps", "done", "context", "choice", "reason", "outcome", "status", "confidence", "evidence", "belief_ids", "value_ids", "decision_ids", "rule_ids"];
-const LABELS = { belief_ids: "rests on", value_ids: "wants", decision_ids: "precedent", rule_ids: "rules", trigger: "when" };
+const ORDER = ["format", "body", "description", "trigger", "steps", "done", "context", "choice", "reason", "outcome", "status", "confidence", "evidence", "belief_ids", "value_ids", "decision_ids", "rule_ids"];
+const LABELS = { body: "text", belief_ids: "rests on", value_ids: "wants", decision_ids: "precedent", rule_ids: "rules", trigger: "when" };
 // What a value, belief, rule, process, decision or log entry is called.
 const NAME_KEYS = ["statement", "name", "title", "text"];
 const nameOf = (thing) => thing?.[NAME_KEYS.find((k) => thing?.[k])] ?? null;
+// A note's text can be a whole page: its size and first line stand for it.
+function brief(text) {
+  const first = text.trim().split("\n")[0];
+  const size = text.length < 1024 ? `${text.length} characters` : `${Math.round(text.length / 1024)} KB`;
+  return `${size} · ${first.length > 70 ? `${first.slice(0, 70)}…` : first}`;
+}
 
 // A request as a title, the thing it is about, and the fields it sets.
 // `things`: what PersonalOS holds now, by id, to say what an id stands for.
@@ -47,6 +54,7 @@ function describe(request, things) {
   const fields = Object.entries(body).filter(([key]) => key !== nameKey).sort(([a], [b]) => place(a) - place(b));
   const facts = fields.map(([key, value]) => {
     const values = (Array.isArray(value) ? value : [value]).map((v, i) => {
+      if (key === "body") return brief(String(v));
       if (key.endsWith("_ids")) return nameOf(things[v]) ? `${v}  ${nameOf(things[v])}` : String(v);
       return key === "steps" ? `${i + 1}. ${v}` : String(v);
     });

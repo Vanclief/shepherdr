@@ -1,4 +1,4 @@
-// Herdr's tab bar, plus a Panels menu that opens our side panels (PRs, Usage, Spotify, Browsers) like Files and Changes.
+// Herdr's tab bar, plus a Panels menu that opens our side panels (PRs, Usage, Spotify, PersonalOS, Browsers) like Files and Changes.
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, run, openOverlay, closeOverlay, props, theme, window, shared, layout, settings } from "herdr";
@@ -17,6 +17,7 @@ const PANELS = [
   ["prs", "PRs", "mods/shepherdr-prs/pr.svg"],
   ["usage", "Usage", "mods/shepherdr-usage/usage.svg"],
   ["spotify", "Spotify", "mods/shepherdr-spotify/music.svg"],
+  ["personalos-panel", "PersonalOS", "mods/shepherdr-personalos-panel/personalos.svg"],
   ["browsers", "Browsers", "mods/shepherdr-browsers/browser.svg"],
 ];
 

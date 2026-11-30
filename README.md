@@ -13,7 +13,8 @@ agents at once.
 | [`shepherdr-prs`](#shepherdr-prs) | side panel | The open pull requests of the repo the focused pane is in: checks, review state, labels, size, your branch's PR first. Click one to open it, or copy its number or branch name. |
 | [`shepherdr-spotify`](#shepherdr-spotify) | side panel | Build playlists as moods: pick one, find songs like it, add or remove each with one click. A compact player on top (play/pause/skip, volume, where it plays). Agents can play, search and make playlists through [`shepherdr-mcp`](#shepherdr-mcp). |
 | [`shepherdr-browsers`](#shepherdr-browsers) | side panel | The [browser-harness](https://github.com/browser-use/browser-harness) daemons running on this computer: which have a browser, the page each is on, and which are up with no browser left. Stop any of them with one click. |
-| [`shepherdr-tabs`](#shepherdr-tabs) | tab bar | Herdr's tab bar with a **Panels** menu (PRs, Usage, Spotify, Browsers) next to Files and Changes. |
+| [`shepherdr-personalos-panel`](#shepherdr-personalos-panel) | side panel | What PersonalOS holds, to read: processes, rules, beliefs, values, decisions, notes and the log. Open one to see what it rests on and what rests on it. |
+| [`shepherdr-tabs`](#shepherdr-tabs) | tab bar | Herdr's tab bar with a **Panels** menu (PRs, Usage, Spotify, PersonalOS, Browsers) next to Files and Changes. |
 | [`shepherdr-limits`](#shepherdr-limits) | status bar | Plan limits for Claude Code, Antigravity and Codex: bars that turn yellow, orange and red, and the time until each window resets. With several accounts, click the provider to pick which one it shows. |
 | [`shepherdr-status`](#shepherdr-status) | status bar | The machine the shown space is on, with its CPU, RAM and GPU use (macOS or Linux, nothing to install there), a cup that keeps this computer awake, the branch, and how many agents need you. |
 | [`shepherdr-toast`](#shepherdr-toast) | notifications | Notifications that lead with the conversation's title, then the machine and space, then the agent. |
@@ -22,6 +23,7 @@ agents at once.
 | `shepherdr-spaces` | sidebar | Herdr's Spaces list with the machine names in blue. |
 | [`shepherdr-claude-account`](#shepherdr-claude-account) | popup | Moves the focused Claude Code conversation to another account (when one runs out), back into the same conversation. |
 | [`shepherdr-personalos`](#shepherdr-personalos) | floating card | The changes agents ask PersonalOS for, each waiting for your Approve or Reject. Shows only while something waits. |
+| `shepherdr-personalos-note` | window | One Markdown note from PersonalOS, drawn. The PersonalOS panel opens it. |
 | [`shepherdr-pane`](#shepherdr-pane) | panes | Herdr's pane bar with the agent's model, effort and context left (Claude Code, Antigravity, pi and Codex), and the Claude account. Can sit at the bottom of the pane. |
 | `shepherdr-auto-width` | panes | Keeps each terminal about 1000px wide and widens the tab before a split. |
 | [`shepherdr-prefix`](#optional-tmux--vim-keys) | keys | Optional: tmux-style `ctrl-s` prefix with vim-style moves. |
@@ -57,12 +59,13 @@ live; if it rejects one, it says why in `shepherdr.error`. Take what you want:
 
 - **Tab bar with the Panels menu:** set the `tabs` block's content to
   `{ "mod": "shepherdr-tabs" }`.
-- **PRs, Usage, Spotify and Browsers panels:** add these children to the `panel-body`
+- **PRs, Usage, Spotify, PersonalOS and Browsers panels:** add these children to the `panel-body`
   stack, next to `files` and `changes`:
   ```json
   { "id": "prs", "type": "block", "content": { "mod": "shepherdr-prs" } },
   { "id": "usage", "type": "block", "content": { "mod": "shepherdr-usage" } },
   { "id": "spotify", "type": "block", "content": { "mod": "shepherdr-spotify" } },
+  { "id": "personalos-panel", "type": "block", "content": { "mod": "shepherdr-personalos-panel" } },
   { "id": "browsers", "type": "block", "content": { "mod": "shepherdr-browsers" } }
   ```
 - **Status bar with limits:** replace the `status` block (the one with
@@ -346,11 +349,11 @@ isn't saved, so the new account starts a new one. The status bar follows.
 ### shepherdr-personalos
 
 PersonalOS is a local server that holds your values, beliefs, rules,
-processes, decisions and log. Agents connect to it over MCP: they read at
+processes, decisions, log and notes. Agents connect to it over MCP: they read at
 once, but a change (a new rule, a belief's status) waits there until you
 decide. This card shows each waiting change: what the agent wants, which
 agent, the fields it sets and, for a change to something that exists, what
-it was. **Approve** applies it and the agent gets the result; **Reject**
+it was (a note's text is shown as its size and first line). **Approve** applies it and the agent gets the result; **Reject**
 drops it and the agent is told. With nothing waiting the card is not drawn,
 and a new request plays the "blocked" sound.
 
@@ -358,6 +361,29 @@ It asks `http://localhost:8080` every two seconds; give the block
 `"props": { "url": "…" }` for another address. For keys, bind
 `shepherdr-personalos.approve` and `shepherdr-personalos.reject`: they decide
 the oldest waiting change.
+
+### shepherdr-personalos-panel
+
+Everything PersonalOS holds, to read. The row of icons on top counts each
+kind; click one to go to it. Below, each kind is a group you can fold:
+processes, rules, beliefs, values, decisions, notes and the log, newest
+entries first.
+
+Click a record to open it. An open record shows what it rests on and what
+rests on it: a rule shows its beliefs, values, the decision that set it and
+the processes that use it. Click one of those to go to it. A rule that rests
+on a rejected belief says so in amber, and the Rules header counts them.
+
+A Markdown note opens in a window (`shepherdr-personalos-note`) that stays
+open beside your agents; the file name in its title bar shows the file in
+Finder. An HTML note opens in the browser, because a mod cannot draw a web
+page.
+
+The panel changes nothing: changes come from agents and wait in the
+[`shepherdr-personalos`](#shepherdr-personalos) card, and the header says how
+many are waiting. It asks `http://localhost:8080` every five seconds; give the
+block `"props": { "url": "…" }` for another address. If PersonalOS stops
+answering, the panel keeps the last answer, dimmed, and says since when.
 
 ### Account names and colors
 

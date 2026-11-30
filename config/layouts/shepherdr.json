@@ -164,6 +164,13 @@
                       }
                     },
                     {
+                      "id": "personalos-panel",
+                      "type": "block",
+                      "content": {
+                        "mod": "shepherdr-personalos-panel"
+                      }
+                    },
+                    {
                       "id": "browsers",
                       "type": "block",
                       "content": {
