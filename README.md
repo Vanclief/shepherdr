@@ -12,7 +12,7 @@ notifications that say which conversation finished.
 | Mod | Where | What it does |
 | --- | --- | --- |
 | [`shepherdr-usage`](#shepherdr-usage) | side panel | Every Claude, Antigravity and Codex account with each limit window (how full, how fast it's going, when it resets or runs out). Tells you which account has room and which will run out early. |
-| [`shepherdr-prs`](#shepherdr-prs) | side panel | The open pull requests of the repo the focused pane is in: checks, review state, labels, size, your branch's PR first. Click one to open it, or copy its branch name. |
+| [`shepherdr-prs`](#shepherdr-prs) | side panel | The open pull requests of the repo the focused pane is in: checks, review state, labels, size, your branch's PR first. Click one to open it, or copy its number or branch name. |
 | [`shepherdr-spotify`](#shepherdr-spotify) | side panel | Build playlists as moods: pick one, find songs like it, add or remove each with one click. A compact player on top (play/pause/skip, volume, where it plays). Agents can play, search and make playlists through [`shepherdr-mcp`](#shepherdr-mcp). |
 | [`shepherdr-tabs`](#shepherdr-tabs) | tab bar | Herdr's tab bar with **PRs**, **Usage** and **Spotify** buttons next to Files and Changes. |
 | [`shepherdr-limits`](#shepherdr-limits) | status bar | Plan limits for Claude Code, Antigravity and Codex: bars that turn yellow, orange and red, and the time until each window resets. With several accounts, click the provider to pick which one it shows. |
@@ -127,9 +127,11 @@ The account the status bar shows has a border in its own color.
 <img src="docs/prs.png" alt="Pull requests panel" width="400">
 
 Runs `gh pr list` in the focused pane's folder (on the machine its space is
-on), every minute and when you change folder. The dot is the checks: red
-failing, blue running, green passing, gray none. Under the title: the branch,
-with a button that copies its name; the author, age and lines added and removed;
+on), every two minutes. Each folder's list is kept (in `shared.json`), so
+switching folders, reopening the panel or restarting Herdr shows it at once and
+pulls again only once it is two minutes old; ↻ pulls now. The dot is the checks: red
+failing, blue running, green passing, gray none. Click the `#number` to copy it. Under the title: the branch, its prefix and
+name in two colors, with a button that copies it; the author, age and lines added and removed;
 then the review state and the PR's labels in their GitHub colors. The PR for
 your current branch comes first. Open the panel with the **PRs** button or `ctrl-s g`.
 

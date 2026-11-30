@@ -1,12 +1,29 @@
 // The open pull requests of the repo the focused pane is in, from `gh pr list`
 // run in that folder (on the machine the space is on). The current branch's PR
-// comes first. Click one to open it in the browser; the copy button next to
-// the branch copies its name.
+// comes first. Click one to open it in the browser; the number and the button
+// next to the branch copy them. The list is kept in shared() per folder, so
+// reopening the panel or restarting Herdr shows it at once and pulls again only
+// once it is two minutes old.
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex, Scrollbar } from "gpui-base";
-import { spaces, panes, focused, exec, theme, checking, props } from "herdr";
+import { spaces, panes, focused, exec, theme, checking, props, shared, setShared } from "herdr";
 
 const FIELDS = "number,title,author,headRefName,isDraft,reviewDecision,statusCheckRollup,url,updatedAt,labels,additions,deletions";
+const CACHE = "shepherdr-prs.cache", FRESH = 120000, KEEP = 20;
+
+// What a row needs, without the checks' full rollup, so the cache stays small.
+const slim = (p) => ({
+  number: p.number, title: p.title, author: p.author?.login ?? "", headRefName: p.headRefName, isDraft: p.isDraft,
+  reviewDecision: p.reviewDecision, checks: checks(p.statusCheckRollup), url: p.url, updatedAt: p.updatedAt,
+  labels: (p.labels ?? []).map((l) => ({ name: l.name, color: l.color })), additions: p.additions, deletions: p.deletions,
+});
+
+// Saves one folder's list, keeping the KEEP most recently pulled folders.
+function remember(key, entry) {
+  const all = { ...(shared(CACHE) ?? {}), [key]: entry };
+  const keys = Object.keys(all).sort((a, b) => all[b].at - all[a].at).slice(0, KEEP);
+  setShared(CACHE, Object.fromEntries(keys.map((k) => [k, all[k]])));
+}
 
 // The folder Herdr's Changes panel follows: the focused pane's, else the space's.
 function location() {
@@ -39,16 +56,23 @@ export default class Prs extends View {
     this.branch = null;
     this.note = null;
     this.loading = false;
-    this.copied = null; // the PR number whose branch was just copied
+    this.at = 0; // when the shown list was pulled
+    this.copied = null; // what was just copied, as "branch-<n>" or "number-<n>"
     if (checking()) return;
-    cx.timer.every(60000, (cx) => this.load(cx));
+    cx.timer.every(FRESH, (cx) => this.load(cx, true));
   }
 
   // Also called while drawing, so it changes state but never asks to redraw itself.
-  load(cx) {
+  // A new folder shows its cached list and pulls only when that is stale; `force` always pulls.
+  load(cx, force = false) {
     const { cwd, on } = location(), key = JSON.stringify({ cwd, on });
-    if (key !== this.key) { this.key = key; this.prs = []; this.branch = null; this.note = null; }
+    if (key !== this.key) {
+      const c = shared(CACHE)?.[key];
+      this.key = key; this.prs = c?.prs ?? []; this.branch = c?.branch ?? null; this.at = c?.at ?? 0;
+      this.note = c && !c.prs.length ? "No open pull requests" : null;
+    }
     if (!cwd) { this.note = "No folder"; return; }
+    if (!force && Date.now() - this.at < FRESH) return;
     if (this.loading) return;
     this.loading = true;
     cx.spawn(async (cx) => {
@@ -64,14 +88,18 @@ export default class Prs extends View {
           this.prs = [];
         } else {
           this.branch = branch.code === 0 ? branch.stdout.trim() : null;
-          const prs = JSON.parse(list.stdout);
+          const prs = JSON.parse(list.stdout).map(slim);
           this.prs = [...prs.filter((p) => p.headRefName === this.branch), ...prs.filter((p) => p.headRefName !== this.branch)];
           this.note = prs.length ? null : "No open pull requests";
+          this.at = Date.now();
+          remember(key, { prs: this.prs, branch: this.branch, at: this.at });
         }
       } catch (e) {
         this.note = /ENOENT|not found/i.test(String(e)) ? "Install gh to see pull requests" : String(e.message ?? e);
       } finally {
         this.loading = false;
+        // The folder changed while pulling: pull the new one now rather than at the next tick.
+        if (key !== this.key) this.load(cx);
         cx.notify();
       }
     });
@@ -90,24 +118,44 @@ export default class Prs extends View {
       .child(div().size(6).flex_none().rounded(3).bg(color))
       .child(div().text_size(10.5).text_color(t.foreground).child(text));
 
-    const copy = (p) => {
-      const done = this.copied === p.number;
-      return div().id(`pr-copy-${p.number}`).size(20).flex_none().flex().items_center().justify_center().rounded(5).cursor_pointer()
+    // A click that copies `text` without opening the PR, then shows a check for a moment.
+    const copyOnClick = (el, id, text) => el.cursor_pointer().on_click((_e, cx) => {
+      cx.stop_propagation();
+      cx.write_to_clipboard(text);
+      this.copied = id;
+      cx.notify();
+      cx.timer.after(1500, (cx) => { if (this.copied === id) { this.copied = null; cx.notify(); } });
+    });
+    const CHECK_ICON = "mods/workspace-chrome/check.svg";
+
+    const copyBranch = (p) => {
+      const id = `branch-${p.number}`, done = this.copied === id;
+      return copyOnClick(div().id(`pr-copy-${p.number}`).size(20).flex_none().flex().items_center().justify_center().rounded(5)
         .text_color(done ? t.done : t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
-        .tooltip(done ? "Copied" : "Copy branch name")
-        .on_click((_e, cx) => {
-          cx.stop_propagation();
-          cx.write_to_clipboard(p.headRefName);
-          this.copied = p.number;
-          cx.notify();
-          cx.timer.after(1500, (cx) => { if (this.copied === p.number) { this.copied = null; cx.notify(); } });
-        })
-        .child(svg(done ? "mods/workspace-chrome/check.svg" : "mods/shepherdr-prs/copy.svg").size(12));
+        .tooltip(done ? "Copied" : "Copy branch name"), id, p.headRefName)
+        .child(svg(done ? CHECK_ICON : "mods/shepherdr-prs/copy.svg").size(12));
+    };
+
+    const copyNumber = (p) => {
+      const id = `number-${p.number}`, done = this.copied === id;
+      return copyOnClick(h_flex().id(`pr-number-${p.number}`).flex_none().h(20).px(5).gap(3).items_center().rounded(5)
+        .text_size(11).text_color(done ? t.done : t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .tooltip(done ? "Copied" : "Copy PR number"), id, String(p.number))
+        .when(done, (el) => el.child(svg(CHECK_ICON).size(11)))
+        .child(`#${p.number}`);
+    };
+
+    // The branch in two colors: its prefix ("fix/", "noria/") and its name.
+    const branchName = (name) => {
+      const cut = name.lastIndexOf("/") + 1;
+      return h_flex().min_w(0)
+        .when(cut > 0, (el) => el.child(div().flex_none().text_color(t.ansi5).child(name.slice(0, cut))))
+        .child(div().min_w(0).truncate().text_color(t.ansi6).child(name.slice(cut)));
     };
 
     const row = (p) => {
       const mine = p.headRefName === this.branch;
-      const [dot, checkText] = CHECK[checks(p.statusCheckRollup)] ?? [t.border, "No checks"];
+      const [dot, checkText] = CHECK[p.checks] ?? [t.border, "No checks"];
       const review = p.isDraft ? ["Draft", t.dim] : REVIEW[p.reviewDecision];
       const tags = [...(review ? [pill(review[0], review[1])] : []), ...(p.labels ?? []).map((l) => pill(l.name, `#${l.color}`))];
       return v_flex().id(`pr-${p.number}`).flex_none().px(10).py(8).gap(5).rounded(8).cursor_pointer()
@@ -119,15 +167,15 @@ export default class Prs extends View {
           .child(div().id(`pr-checks-${p.number}`).size(8).flex_none().rounded(4).bg(dot).tooltip(checkText))
           .child(div().id(`pr-title-${p.number}`).flex_1().min_w(0).truncate().text_size(13).font_medium()
             .text_color(p.isDraft ? t.muted : t.foreground).tooltip(p.title).child(p.title))
-          .child(div().flex_none().text_size(11).text_color(t.dim).child(`#${p.number}`)))
+          .child(copyNumber(p)))
         // Branch line, with its copy button.
         .child(h_flex().pl(16).gap(5).items_center().text_size(11.5)
-          .child(svg("mods/workspace-chrome/git-branch.svg").size(12).flex_none().text_color(mine ? t.accent : t.dim))
-          .child(div().min_w(0).truncate().text_color(mine ? t.accent : t.muted).child(p.headRefName))
-          .child(copy(p)))
+          .child(svg("mods/workspace-chrome/git-branch.svg").size(12).flex_none().text_color(t.ansi6))
+          .child(branchName(p.headRefName))
+          .child(copyBranch(p)))
         // Who, when, how big.
         .child(h_flex().pl(16).gap(6).items_center().text_size(11).text_color(t.dim)
-          .child(div().flex_none().text_color(t.muted).child(p.author?.login ?? ""))
+          .child(div().flex_none().text_color(t.muted).child(p.author))
           .child(div().flex_none().child("·"))
           .child(div().flex_none().child(ago(p.updatedAt)))
           .when(p.additions != null, (el) => el
@@ -149,7 +197,7 @@ export default class Prs extends View {
           .child(div().min_w(0).truncate().child(folder))))
         .child(div().id("prs-refresh").size(22).flex_none().flex().items_center().justify_center().rounded(5).cursor_pointer()
           .text_color(this.loading ? t.working : t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip("Refresh")
-          .on_click((_e, cx) => { this.load(cx); cx.notify(); })
+          .on_click((_e, cx) => { this.load(cx, true); cx.notify(); })
           .child(this.loading
             ? svg("mods/workspace-chrome/spinner.svg").size(13).spin(900)
             : svg("mods/shepherdr-prs/refresh.svg").size(13))))
