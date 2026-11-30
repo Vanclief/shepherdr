@@ -39,8 +39,9 @@ git clone https://github.com/Vanclief/shepherdr ~/shepherdr
 cd ~/shepherdr && ./install.sh
 ```
 
-`install.sh` links each mod into `~/.config/herdr-app/mods/` and changes
-nothing else. Then place the mods in your layout (below). An agent can do the
+`install.sh` links each mod into `~/.config/herdr-app/mods/`, builds the Go
+helpers, and hooks the pane bar into pi and Antigravity if they're installed
+(below); for Claude Code it prints the line to add. Then place the mods in your layout (below). An agent can do the
 whole thing: point it at this README.
 
 ### Place the mods in your layout
@@ -254,6 +255,9 @@ Each agent tells it differently, and each writes
 `~/.cache/herdr-agents/<terminal>.json` on the machine it runs on (nothing
 outside Herdr):
 
+`install.sh` does the pi and Antigravity part on the machine it runs on; run it
+on each machine with agents (Herdr's app needn't be there).
+
 - **Claude Code** tells only its status line command. In the script your
   `statusLine` runs, add the line below, where `$input` is the JSON Claude Code
   gave the script on stdin:
@@ -262,11 +266,10 @@ outside Herdr):
   printf '%s' "$input" | sh ~/.config/herdr-app/mods/shepherdr-pane/statusline.sh
   ```
 
-- **Antigravity** the same way. `shepherdr-limits/agy-statusline.sh` already
-  calls it. On a machine without the mods, copy `statusline.sh` there and set
-  `"statusLine": { "type": "command", "command": "sh <its path>", "stack_with_default": true }`
-  in `~/.gemini/antigravity-cli/settings.json`.
-- **pi**: copy `pi-herdr.ts` into `~/.pi/agent/extensions/`. pi loads it when it starts.
+- **Antigravity** the same way: `install.sh` sets its `statusLine` to
+  `shepherdr-limits/agy-statusline.sh`, which calls it, unless Antigravity has
+  a status line already.
+- **pi**: `install.sh` links `pi-herdr.ts` into `~/.pi/agent/extensions/`. pi loads it when it starts.
 - **Codex** needs nothing: the bar reads the session log Codex has open.
 
 A pane shows its line after the agent's next reply there.

@@ -34,6 +34,29 @@ else
   echo "Go not found; install it and run again for the Spotify panel and shepherdr-mcp" >&2
 fi
 
+# The shepherdr-pane bar learns each agent's model, effort and context from it
+# (Codex needs nothing). pi: an extension. Antigravity: a status line command,
+# unless it has one. Claude Code: a line in your own status line script.
+pane="$repo/panes/shepherdr-pane"
+if [ -d "$HOME/.pi/agent" ] || command -v pi >/dev/null 2>&1; then
+  mkdir -p "$HOME/.pi/agent/extensions"
+  ln -sfn "$pane/pi-herdr.ts" "$HOME/.pi/agent/extensions/pi-herdr.ts"
+  echo "pi: linked the pane bar extension (restart pi to load it)"
+fi
+agy="$HOME/.gemini/antigravity-cli/settings.json"
+if [ -f "$agy" ]; then
+  if ! command -v jq >/dev/null 2>&1; then echo "Antigravity: install jq and run again" >&2
+  elif [ "$(jq -r '.statusLine.command // empty' "$agy")" = "" ]; then
+    jq --arg c "$mods/shepherdr-limits/agy-statusline.sh" '.statusLine = {type: "command", command: $c}' "$agy" >"$agy.tmp" && mv "$agy.tmp" "$agy"
+    echo "Antigravity: status line set to shepherdr-limits/agy-statusline.sh"
+  elif ! jq -r '.statusLine.command' "$agy" | grep -q -e agy-statusline.sh -e shepherdr-pane/statusline.sh; then
+    echo "Antigravity: it has its own status line; pipe its input to $mods/shepherdr-pane/statusline.sh there" >&2
+  fi
+fi
+if [ -f "$HOME/.claude/settings.json" ] && ! grep -rqs "shepherdr-pane/statusline.sh" "$HOME/.claude/settings.json" "$HOME/.claude/statusline.sh"; then
+  echo "Claude Code: in your status line script, add: printf '%s' \"\$input\" | sh $mods/shepherdr-pane/statusline.sh" >&2
+fi
+
 # With --config, my own Herdr config too (config/<path> ->
 # ~/.config/herdr-app/<path>). A file Herdr made before is kept as <path>.orig.
 app="$HOME/.config/herdr-app"
