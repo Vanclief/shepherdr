@@ -139,7 +139,7 @@ export default class Prs extends View {
     const copyNumber = (p) => {
       const id = `number-${p.number}`, done = this.copied === id;
       return copyOnClick(h_flex().id(`pr-number-${p.number}`).flex_none().h(20).px(5).gap(3).items_center().rounded(5)
-        .text_size(11).text_color(done ? t.done : t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .text_size(11).text_color(done ? t.done : t.ansi3).hover((s) => s.bg(t.hover).text_color(t.foreground))
         .tooltip(done ? "Copied" : "Copy PR number"), id, String(p.number))
         .when(done, (el) => el.child(svg(CHECK_ICON).size(11)))
         .child(`#${p.number}`);
