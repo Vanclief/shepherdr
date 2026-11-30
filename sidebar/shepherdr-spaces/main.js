@@ -111,6 +111,11 @@ export default class Spaces extends View {
       for (const state of Object.values(this.reconnecting)) state.busy = false;
     } catch { this.reconnecting = {}; }
     try { this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]")); } catch { this.folded = new Set(); }
+    // Machine headers in the order they were dragged into ("" is this computer); unlisted ones keep Herdr's order, after.
+    try { this.machineOrder = JSON.parse(localStorage.getItem("machines.order") ?? "[]"); } catch { this.machineOrder = []; }
+    if (!Array.isArray(this.machineOrder)) this.machineOrder = [];
+    this.pressedMachine = null;
+    this.overMachine = null;
     this.refreshMachines(cx);
     cx.timer.every(15000, cx => this.refreshMachines(cx));
     // Refresh only when the refs could have changed (see `due`).
@@ -379,7 +384,9 @@ export default class Spaces extends View {
       this.activeAt = rows.findIndex(r => r.w.active);
       return rows.map(draw);
     }
-    const machineNames = [null, ...remote];
+    const rank = m => { const i = this.machineOrder.indexOf(m ?? ""); return i === -1 ? Infinity : i; };
+    const machineNames = [null, ...remote].sort((a, b) => rank(a) - rank(b));
+    const keys = machineNames.map(m => m ?? "");
     return machineNames.flatMap((m) => {
       const mine = rows.filter((r) => (r.w.machine ?? null) === m);
       const repair = this.reconnecting[m];
@@ -392,7 +399,28 @@ export default class Spaces extends View {
       const badge = div().absolute().right(-3).bottom(-2).size(6).rounded(3).border_1().border_color(t.chrome).bg(connected ? t.ansi2 : t.dim);
       const head = h_flex().id(`machine-${m ?? "local"}`).h(26).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().text_size(11).text_color(t.dim)
         .when(collapsed, el => el.mt(4).w(RAIL_CELL).justify_center().rounded(6).tooltip(login ? `${m} needs a login: run ${login}. Click for Copy.` : m ? `${m} · ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}` : this.host))
-        .cursor_pointer().hover(s => s.bg(t.hover))
+        .cursor_pointer().hover(s => s.bg(t.hover)).relative()
+        // Drag a header onto another to move that machine there.
+        .when(this.pressedMachine === (m ?? "") && this.overMachine !== (m ?? ""), el => el.opacity(0.5))
+        .when(this.pressedMachine !== null && this.overMachine === (m ?? "") && this.pressedMachine !== (m ?? ""), el => el.child(
+          div().absolute().left(0).right(0).h(2).bg(t.accent)
+            .when(keys.indexOf(this.pressedMachine) < keys.indexOf(m ?? ""), line => line.bottom(0))
+            .when(keys.indexOf(this.pressedMachine) > keys.indexOf(m ?? ""), line => line.top(0))))
+        .on_mouse_down("left", () => { this.pressedMachine = m ?? ""; this.overMachine = m ?? ""; })
+        .on_mouse_move((_e, cx) => {
+          if (this.pressedMachine !== null && this.overMachine !== (m ?? "")) { this.overMachine = m ?? ""; cx.notify(); }
+        })
+        .on_mouse_up("left", (_e, cx) => {
+          const from = this.pressedMachine, to = m ?? "";
+          this.pressedMachine = null;
+          this.overMachine = null;
+          if (from === null || from === to) return;
+          const order = keys.filter(k => k !== from);
+          order.splice(keys.indexOf(from) < keys.indexOf(to) ? order.indexOf(to) + 1 : order.indexOf(to), 0, from);
+          this.machineOrder = order;
+          localStorage.setItem("machines.order", JSON.stringify(order));
+          cx.notify();
+        })
         .on_click((_e, cx) => {
           if (collapsed && login) { run("app.settings", { section: "machines" }); return; }
           folded ? this.folded.delete(m) : this.folded.add(m);
@@ -576,7 +604,7 @@ export default class Spaces extends View {
       .child(v_flex().flex_1().min_h(0).px(collapsed ? 0 : 8).pb(14).overflow_y_scrollbar().mode("always").track_scroll(this.scroll)
         // A block above (another mod's) growing, or the window resizing, shrinks this list and can push the active space out.
         .on_size_change((_size, cx) => { if (this.activeAt >= 0) { this.scroll.scroll_to_item(this.activeAt); cx.notify(); } })
-        .on_mouse_up("left", (_e, cx) => { this.pressed = null; cx.notify(); })
+        .on_mouse_up("left", (_e, cx) => { this.pressed = null; this.pressedMachine = null; this.overMachine = null; cx.notify(); })
         .children(list));
   }
 }
