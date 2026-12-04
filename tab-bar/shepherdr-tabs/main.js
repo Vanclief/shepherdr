@@ -1,7 +1,7 @@
-// Herdr's tab bar, plus PRs, Usage, Spotify and Browsers buttons that open those panels like Files and Changes.
+// Herdr's tab bar, plus a Panels menu that opens our side panels (PRs, Usage, Spotify, Browsers) like Files and Changes.
 import { View, div, svg, image } from "gpui-kit";
-import { h_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings } from "herdr";
+import { h_flex, v_flex, ScrollHandle } from "gpui-base";
+import { spaces, panes, run, openOverlay, closeOverlay, props, theme, window, shared, layout, settings } from "herdr";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -11,6 +11,14 @@ function find(node, id) {
   }
   return null;
 }
+
+// Our side panels, in the Panels menu: the stack child's id, its name, its icon.
+const PANELS = [
+  ["prs", "PRs", "mods/shepherdr-prs/pr.svg"],
+  ["usage", "Usage", "mods/shepherdr-usage/usage.svg"],
+  ["spotify", "Spotify", "mods/shepherdr-spotify/music.svg"],
+  ["browsers", "Browsers", "mods/shepherdr-browsers/browser.svg"],
+];
 
 // Same as the agents mod: drops a status glyph, keeps a leading bracket or quote.
 const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, "").replace(/^\[ [!.] \] /, "").trim();
@@ -88,8 +96,26 @@ export default class Tabs extends View {
     localStorage.setItem("panels", JSON.stringify(this.panels));
   }
 
+  // The popup the Panels button opens: our panels, the open one checked.
+  // Picking the open one closes the side panel.
+  panelMenu(t) {
+    const root = layout(), panel = find(root, "panel");
+    const active = panel && !panel.hidden ? find(root, "panel-body")?.active : null;
+    return v_flex().w_full().p(5).bg(t.popover).text_size(12.5).text_color(t.foreground)
+      .children(PANELS.map(([id, label, icon]) => h_flex().id(`pick-${id}`).h(30).px(8).gap(8).items_center().rounded(7).cursor_pointer()
+        .when(id === active, el => el.bg(t.selected)).hover(el => el.bg(t.hover))
+        .on_click(() => {
+          if (id === active) run("layout.hide", { id: "panel" });
+          else { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); }
+          closeOverlay(props().overlay);
+        })
+        .child(svg(icon).size(14).text_color(t.muted)).child(div().flex_1().child(label))
+        .when(id === active, el => el.child(svg("mods/workspace-chrome/check.svg").size(13)))));
+  }
+
   render() {
     const t = theme();
+    if (props()?.menu) return this.panelMenu(t);
     const space = spaces().find(p => p.active);
     const shown = space?.tabs ?? [];
     const active = shown.findIndex(tab => tab.active);
@@ -131,7 +157,7 @@ export default class Tabs extends View {
       : 10;
     const panel = find(root, "panel"), body = find(root, "panel-body");
     // Our own panels are always on, so the per-space memory below keeps them open too.
-    const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), "prs", "usage", "spotify", "browsers"];
+    const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), ...PANELS.map(p => p[0])];
     this.syncPanel(space, panel, body, enabled);
     const panelButton = (id, label, icon) => {
       const on = panel && !panel.hidden && body?.active === id;
@@ -143,6 +169,14 @@ export default class Tabs extends View {
           else { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); }
         }).child(svg(icon).size(14)).child(label);
     };
+    // One button for our panels: it shows the open one, and opens the menu to pick another.
+    const open = PANELS.find(p => panel && !panel.hidden && body?.active === p[0]);
+    const panelsButton = h_flex().id("panels").h(26).px(8).gap(5).flex_none().items_center().rounded(6)
+      .text_size(12).bg(open ? t.selected : t.chrome).text_color(open ? t.foreground : t.muted)
+      .hover(s => s.bg(t.hover)).on_mouse_down("left", stop)
+      .on_click(() => openOverlay({ mod: "shepherdr-tabs", kind: "popup", width: 190, height: 10 + PANELS.length * 30, props: { menu: true } }))
+      .child(svg(open ? open[2] : "mods/workspace-chrome/panel-right.svg").size(14)).child(open ? open[1] : "Panels")
+      .child(svg("mods/workspace-chrome/chevron-down.svg").size(11).text_color(t.dim));
     return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)
       .on_mouse_up("left", () => { this.pressed = null; })
       .on_scroll_wheel(e => this.wheel(e))
@@ -152,10 +186,7 @@ export default class Tabs extends View {
       .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
       .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
       .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
-      .child(panelButton("prs", "PRs", "mods/shepherdr-prs/pr.svg"))
-      .child(panelButton("usage", "Usage", "mods/shepherdr-usage/usage.svg"))
-      .child(panelButton("spotify", "Spotify", "mods/shepherdr-spotify/music.svg"))
-      .child(panelButton("browsers", "Browsers", "mods/shepherdr-browsers/browser.svg"))
+      .child(panelsButton)
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/shepherdr-tabs/win-min.svg").size(16) : "−", () => run("window.minimize")))
         .child(button("maximize", w.platform === "windows" ? svg(`mods/shepherdr-tabs/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
         .child(button("close-window", w.platform === "windows" ? svg("mods/shepherdr-tabs/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close"))));
