@@ -13,7 +13,7 @@ agents at once.
 | [`shepherdr-prs`](#shepherdr-prs) | side panel | The open pull requests of the repo the focused pane is in: checks, review state, labels, size, your branch's PR first. Click one to open it, or copy its number or branch name. |
 | [`shepherdr-spotify`](#shepherdr-spotify) | side panel | Build playlists as moods: pick one, find songs like it, add or remove each with one click. A compact player on top (play/pause/skip, volume, where it plays). Agents can play, search and make playlists through [`shepherdr-mcp`](#shepherdr-mcp). |
 | [`shepherdr-browsers`](#shepherdr-browsers) | side panel | The [browser-harness](https://github.com/browser-use/browser-harness) daemons running on this computer: which have a browser, the page each is on, and which are up with no browser left. Stop any of them with one click. |
-| [`shepherdr-tabs`](#shepherdr-tabs) | tab bar | Herdr's tab bar with **PRs**, **Usage**, **Spotify** and **Browsers** buttons next to Files and Changes. |
+| [`shepherdr-tabs`](#shepherdr-tabs) | tab bar | Herdr's tab bar with a **Panels** menu (PRs, Usage, Spotify, Browsers) next to Files and Changes. |
 | [`shepherdr-limits`](#shepherdr-limits) | status bar | Plan limits for Claude Code, Antigravity and Codex: bars that turn yellow, orange and red, and the time until each window resets. With several accounts, click the provider to pick which one it shows. |
 | [`shepherdr-status`](#shepherdr-status) | status bar | The machine the shown space is on, with its CPU, RAM and GPU use (macOS or Linux, nothing to install there), a cup that keeps this computer awake, the branch, and how many agents need you. |
 | [`shepherdr-toast`](#shepherdr-toast) | notifications | Notifications that lead with the conversation's title, then the machine and space, then the agent. |
@@ -54,7 +54,7 @@ herdr-app do layout.clone '{"name":"main","as":"shepherdr"}'
 Then edit `~/.config/herdr-app/layouts/shepherdr.json`. Herdr applies each save
 live; if it rejects one, it says why in `shepherdr.error`. Take what you want:
 
-- **Tab bar with PRs, Usage, Spotify and Browsers buttons:** set the `tabs` block's content to
+- **Tab bar with the Panels menu:** set the `tabs` block's content to
   `{ "mod": "shepherdr-tabs" }`.
 - **PRs, Usage, Spotify and Browsers panels:** add these children to the `panel-body`
   stack, next to `files` and `changes`:
@@ -126,11 +126,11 @@ pulls again only once it is two minutes old; ↻ pulls now. The dot is the check
 failing, blue running, green passing, gray none. Click the `#number` to copy it. Under the title: the branch, its prefix and
 name in two colors, with a button that copies it; the author, age and lines added and removed;
 then the review state and the PR's labels in their GitHub colors. The PR for
-your current branch comes first. Open the panel with the **PRs** button or `ctrl-s g`.
+your current branch comes first. Open the panel from the **Panels** menu or with `ctrl-s g`.
 
 ### shepherdr-spotify
 
-Open it with the **Spotify** button. The first time, it walks you through
+Open it from the **Panels** menu. The first time, it walks you through
 connecting your account: create an app in
 [Spotify's developer dashboard](https://developer.spotify.com/dashboard) (Spotify
 asks for Premium), set its redirect URI to `http://127.0.0.1:8888/callback`,
@@ -179,8 +179,8 @@ read-only to it (the panel can change them).
 ### shepherdr-browsers
 
 Each agent that drives Chrome through browser-harness runs a daemon in the
-background, and a daemon can outlive its browser by days. Open the panel with
-the **Browsers** button: one row per daemon, with its name, kind (local, cdp
+background, and a daemon can outlive its browser by days. Open the panel from
+the **Panels** menu: one row per daemon, with its name, kind (local, cdp
 or cloud), how long it has been up, and the page it is on. The dot is its
 state: green has a browser, yellow waits for you to click Allow in Chrome's
 "Allow remote debugging?" popup, orange answers but has lost its browser (the
@@ -238,9 +238,11 @@ failed call. `timeout` is in seconds (default 60).
 
 ### shepherdr-tabs
 
-A copy of Herdr's tab bar (`tabs` 0.1.18) with the panel buttons added. Like
-Files and Changes, the side panel you open is remembered per space. Being a
-copy, it doesn't get Herdr's later changes to the tab bar.
+A copy of Herdr's tab bar (`tabs` 0.1.18) with one **Panels** button added: it
+opens a menu of our side panels and shows the name of the open one. Picking the
+open one closes the side panel. Like Files and Changes, the side panel you open
+is remembered per space. Being a copy, it doesn't get Herdr's later changes to
+the tab bar.
 
 ### shepherdr-limits
 
