@@ -183,10 +183,20 @@ background, and a daemon can outlive its browser by days. Open the panel with
 the **Browsers** button: one row per daemon, with its name, kind (local, cdp
 or cloud), how long it has been up, and the page it is on. The dot is its
 state: green has a browser, yellow waits for you to click Allow in Chrome's
-"Allow remote debugging?" popup, orange is up with no browser (the row is
-tinted too), gray is gone but left its files. The button on the right stops it
-(`BU_NAME=<name> browser-harness --reload`), or cleans up the files. It pulls
-every 20 seconds; ↻ pulls now.
+"Allow remote debugging?" popup, orange answers but has lost its browser (the
+row is tinted too), dim is up but not answering yet (starting, connecting or
+busy), and gray is gone but left its files. Only orange is safe to call stale.
+
+The button on the right stops the daemon (`BU_NAME=<name> browser-harness
+--reload`), or deletes a gone one's files. It first checks the daemon is still
+the one the row shows; if another took its name since, or a gone one came
+back, it does nothing and says so on the row. A failed stop says why there too.
+It pulls every 20 seconds while the panel is shown; ↻ pulls now.
+
+It assumes the harness's own folders (`~/.config/browser-harness`, or
+`BH_HOME`). A daemon process of yours with no files there (run with another
+`BH_HOME`, or its files deleted) shows as a **pid N** row, and its button kills
+the process, after checking it is still the same one.
 
 `daemons.sh` reads the harness's runtime folder and asks each daemon over its
 own socket, so it never starts a daemon or Chrome. It runs with the harness's
