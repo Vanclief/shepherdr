@@ -12,7 +12,8 @@ agents at once.
 | [`shepherdr-usage`](#shepherdr-usage) | side panel | Every Claude, Antigravity and Codex account with each limit window (how full, how fast it's going, when it resets or runs out). Tells you which account has room and which will run out early. |
 | [`shepherdr-prs`](#shepherdr-prs) | side panel | The open pull requests of the repo the focused pane is in: checks, review state, labels, size, your branch's PR first. Click one to open it, or copy its number or branch name. |
 | [`shepherdr-spotify`](#shepherdr-spotify) | side panel | Build playlists as moods: pick one, find songs like it, add or remove each with one click. A compact player on top (play/pause/skip, volume, where it plays). Agents can play, search and make playlists through [`shepherdr-mcp`](#shepherdr-mcp). |
-| [`shepherdr-tabs`](#shepherdr-tabs) | tab bar | Herdr's tab bar with **PRs**, **Usage** and **Spotify** buttons next to Files and Changes. |
+| [`shepherdr-browsers`](#shepherdr-browsers) | side panel | The [browser-harness](https://github.com/browser-use/browser-harness) daemons running on this computer: which have a browser, the page each is on, and which are up with no browser left. Stop any of them with one click. |
+| [`shepherdr-tabs`](#shepherdr-tabs) | tab bar | Herdr's tab bar with **PRs**, **Usage**, **Spotify** and **Browsers** buttons next to Files and Changes. |
 | [`shepherdr-limits`](#shepherdr-limits) | status bar | Plan limits for Claude Code, Antigravity and Codex: bars that turn yellow, orange and red, and the time until each window resets. With several accounts, click the provider to pick which one it shows. |
 | [`shepherdr-status`](#shepherdr-status) | status bar | The machine the shown space is on, with its CPU, RAM and GPU use (macOS or Linux, nothing to install there), a cup that keeps this computer awake, the branch, and how many agents need you. |
 | [`shepherdr-toast`](#shepherdr-toast) | notifications | Notifications that lead with the conversation's title, then the machine and space, then the agent. |
@@ -28,7 +29,7 @@ agents at once.
 
 Needs Herdr, and for some mods: [`gh`](https://cli.github.com) (logged in)
 for `shepherdr-prs`, `jq` for Antigravity limits, [Go](https://go.dev) and
-Spotify Premium for `shepherdr-spotify`.
+Spotify Premium for `shepherdr-spotify`, browser-harness for `shepherdr-browsers`.
 [`watchman`](https://facebook.github.io/watchman/) is optional and gives
 hot reload while you edit the mods.
 
@@ -53,14 +54,15 @@ herdr-app do layout.clone '{"name":"main","as":"shepherdr"}'
 Then edit `~/.config/herdr-app/layouts/shepherdr.json`. Herdr applies each save
 live; if it rejects one, it says why in `shepherdr.error`. Take what you want:
 
-- **Tab bar with PRs, Usage and Spotify buttons:** set the `tabs` block's content to
+- **Tab bar with PRs, Usage, Spotify and Browsers buttons:** set the `tabs` block's content to
   `{ "mod": "shepherdr-tabs" }`.
-- **PRs, Usage and Spotify panels:** add these children to the `panel-body`
+- **PRs, Usage, Spotify and Browsers panels:** add these children to the `panel-body`
   stack, next to `files` and `changes`:
   ```json
   { "id": "prs", "type": "block", "content": { "mod": "shepherdr-prs" } },
   { "id": "usage", "type": "block", "content": { "mod": "shepherdr-usage" } },
-  { "id": "spotify", "type": "block", "content": { "mod": "shepherdr-spotify" } }
+  { "id": "spotify", "type": "block", "content": { "mod": "shepherdr-spotify" } },
+  { "id": "browsers", "type": "block", "content": { "mod": "shepherdr-browsers" } }
   ```
 - **Status bar with limits:** replace the `status` block (the one with
   `workspace-status`) with this row:
@@ -173,6 +175,22 @@ remove their songs. Spotify
 has no recommendations any more, so the agent picks the tracks and Spotify
 finds them. An agent can only change playlists it created; your own are
 read-only to it (the panel can change them).
+
+### shepherdr-browsers
+
+Each agent that drives Chrome through browser-harness runs a daemon in the
+background, and a daemon can outlive its browser by days. Open the panel with
+the **Browsers** button: one row per daemon, with its name, kind (local, cdp
+or cloud), how long it has been up, and the page it is on. The dot is its
+state: green has a browser, yellow waits for you to click Allow in Chrome's
+"Allow remote debugging?" popup, orange is up with no browser (the row is
+tinted too), gray is gone but left its files. The button on the right stops it
+(`BU_NAME=<name> browser-harness --reload`), or cleans up the files. It pulls
+every 20 seconds; ↻ pulls now.
+
+`daemons.sh` reads the harness's runtime folder and asks each daemon over its
+own socket, so it never starts a daemon or Chrome. It runs with the harness's
+own Python; without browser-harness installed the panel says so.
 
 ### shepherdr-mcp
 
