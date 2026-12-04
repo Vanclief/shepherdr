@@ -162,6 +162,13 @@
                       "content": {
                         "mod": "shepherdr-spotify"
                       }
+                    },
+                    {
+                      "id": "browsers",
+                      "type": "block",
+                      "content": {
+                        "mod": "shepherdr-browsers"
+                      }
                     }
                   ],
                   "active": "usage"

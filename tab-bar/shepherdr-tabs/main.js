@@ -1,4 +1,4 @@
-// Herdr's tab bar, plus PRs, Usage and Spotify buttons that open those panels like Files and Changes.
+// Herdr's tab bar, plus PRs, Usage, Spotify and Browsers buttons that open those panels like Files and Changes.
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings } from "herdr";
@@ -131,7 +131,7 @@ export default class Tabs extends View {
       : 10;
     const panel = find(root, "panel"), body = find(root, "panel-body");
     // Our own panels are always on, so the per-space memory below keeps them open too.
-    const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), "prs", "usage", "spotify"];
+    const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), "prs", "usage", "spotify", "browsers"];
     this.syncPanel(space, panel, body, enabled);
     const panelButton = (id, label, icon) => {
       const on = panel && !panel.hidden && body?.active === id;
@@ -155,6 +155,7 @@ export default class Tabs extends View {
       .child(panelButton("prs", "PRs", "mods/shepherdr-prs/pr.svg"))
       .child(panelButton("usage", "Usage", "mods/shepherdr-usage/usage.svg"))
       .child(panelButton("spotify", "Spotify", "mods/shepherdr-spotify/music.svg"))
+      .child(panelButton("browsers", "Browsers", "mods/shepherdr-browsers/browser.svg"))
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/shepherdr-tabs/win-min.svg").size(16) : "−", () => run("window.minimize")))
         .child(button("maximize", w.platform === "windows" ? svg(`mods/shepherdr-tabs/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
         .child(button("close-window", w.platform === "windows" ? svg("mods/shepherdr-tabs/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close"))));
