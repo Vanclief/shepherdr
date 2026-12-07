@@ -1,9 +1,9 @@
 // The open pull requests of the repo the focused pane is in, from `gh pr list`
 // run in that folder (on the machine the space is on). The current branch's PR
-// comes first. Click one to open it in the browser; the number and the button
-// next to the branch copy them. The list is kept in shared() per folder, so
-// reopening the panel or restarting Herdr shows it at once and pulls again only
-// once it is two minutes old.
+// gets its own card at the top, with the PR's commits. Click a PR to open it in
+// the browser; the number and the button next to the branch copy them. The list
+// is kept in shared() per folder, so reopening the panel or restarting Herdr
+// shows it at once and pulls again only once it is two minutes old.
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex, Scrollbar } from "gpui-base";
 import { spaces, panes, focused, exec, theme, checking, props, shared, setShared } from "herdr";
@@ -54,6 +54,7 @@ export default class Prs extends View {
     this.key = null;
     this.prs = [];
     this.branch = null;
+    this.commits = []; // the current branch's PR's commits, as { oid, headline }
     this.note = null;
     this.loading = false;
     this.at = 0; // when the shown list was pulled
@@ -68,7 +69,7 @@ export default class Prs extends View {
     const { cwd, on } = location(), key = JSON.stringify({ cwd, on });
     if (key !== this.key) {
       const c = shared(CACHE)?.[key];
-      this.key = key; this.prs = c?.prs ?? []; this.branch = c?.branch ?? null; this.at = c?.at ?? 0;
+      this.key = key; this.prs = c?.prs ?? []; this.branch = c?.branch ?? null; this.commits = c?.commits ?? []; this.at = c?.at ?? 0;
       this.note = c && !c.prs.length ? "No open pull requests" : null;
     }
     if (!cwd) { this.note = "No folder"; return; }
@@ -85,14 +86,20 @@ export default class Prs extends View {
         if (list.code !== 0) {
           const err = list.stderr.trim();
           this.note = /not a git repository|no git remotes/i.test(err) ? "Not a GitHub repo" : err.split("\n")[0] || "gh failed";
-          this.prs = [];
+          this.prs = []; this.branch = null; this.commits = [];
         } else {
           this.branch = branch.code === 0 ? branch.stdout.trim() : null;
           const prs = JSON.parse(list.stdout).map(slim);
           this.prs = [...prs.filter((p) => p.headRefName === this.branch), ...prs.filter((p) => p.headRefName !== this.branch)];
           this.note = prs.length ? null : "No open pull requests";
+          const mine = this.prs.find((p) => p.headRefName === this.branch);
+          const view = mine && await exec("gh", ["pr", "view", String(mine.number), "--json", "commits"], { cwd, on, timeout: 20000 });
+          if (key !== this.key) return;
+          this.commits = view?.code === 0
+            ? JSON.parse(view.stdout).commits.map((c) => ({ oid: c.oid.slice(0, 7), headline: c.messageHeadline }))
+            : [];
           this.at = Date.now();
-          remember(key, { prs: this.prs, branch: this.branch, at: this.at });
+          remember(key, { prs: this.prs, branch: this.branch, commits: this.commits, at: this.at });
         }
       } catch (e) {
         this.note = /ENOENT|not found/i.test(String(e)) ? "Install gh to see pull requests" : String(e.message ?? e);
@@ -154,13 +161,11 @@ export default class Prs extends View {
     };
 
     const row = (p) => {
-      const mine = p.headRefName === this.branch;
       const [dot, checkText] = CHECK[p.checks] ?? [t.border, "No checks"];
       const review = p.isDraft ? ["Draft", t.dim] : REVIEW[p.reviewDecision];
       const tags = [...(review ? [pill(review[0], review[1])] : []), ...(p.labels ?? []).map((l) => pill(l.name, `#${l.color}`))];
       return v_flex().id(`pr-${p.number}`).flex_none().px(10).py(8).gap(5).rounded(8).cursor_pointer()
-        .border_1().border_color(mine ? t.border : "#00000000")
-        .when(mine, (el) => el.bg(t.selected)).hover((s) => s.bg(t.hover))
+        .hover((s) => s.bg(t.hover))
         .on_click(() => exec("open", [p.url]))
         // Title line: checks dot, title, number.
         .child(h_flex().gap(8).items_center()
@@ -186,6 +191,31 @@ export default class Prs extends View {
         .when(tags.length > 0, (el) => el.child(h_flex().pl(16).gap(4).flex_wrap().children(tags)));
     };
 
+    // A small uppercase heading over a group.
+    const heading = (text, color = t.dim) => div().px(10).pt(6).pb(2).text_size(10).font_semibold().text_color(color).child(text.toUpperCase());
+
+    // The current branch: its name, then its PR and that PR's commits, or a note that it has none.
+    const mine = this.prs.find((p) => p.headRefName === this.branch);
+    const others = this.prs.filter((p) => p !== mine);
+    const n = this.commits.length;
+    const commit = (c) => h_flex().px(10).h(20).gap(8).items_center().text_size(11.5)
+      .child(div().flex_none().size(6).rounded(3).border_1().border_color(t.ansi6))
+      .child(div().flex_none().text_size(10.5).text_color(t.ansi3).child(c.oid))
+      .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(c.headline));
+    const current = this.branch && v_flex().id("prs-current").flex_none().py(6).gap(2).rounded(10)
+      .border_1().border_color(t.accent).bg(t.selected)
+      .child(h_flex().px(10).pt(2).gap(6).items_center()
+        .child(div().flex_none().text_size(10).font_semibold().text_color(t.accent).child("YOU ARE ON"))
+        .child(svg("mods/workspace-chrome/git-branch.svg").size(13).flex_none().text_color(t.ansi6))
+        .child(div().min_w(0).text_size(13).font_semibold().child(branchName(this.branch))))
+      .child(mine
+        ? v_flex().gap(2).child(row(mine)).when(n > 0, (el) => el
+          .child(h_flex().px(10).gap(6).items_center()
+            .child(div().text_size(10).font_semibold().text_color(t.dim).child(`${n} COMMIT${n === 1 ? "" : "S"}`))
+            .child(div().flex_1().h(1).bg(t.border)))
+          .child(v_flex().pb(2).children(this.commits.map(commit))))
+        : div().px(10).py(4).text_size(11.5).text_color(t.dim).child(this.loading && !this.at ? "Looking for its pull request…" : "No pull request for this branch yet"));
+
     return v_flex().id("prs").size_full().when(Boolean(props()?.folder), (el) => el.w(400).h(760)).min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground)
       .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
         .child(div().font_semibold().text_size(13).child("Pull requests"))
@@ -202,8 +232,10 @@ export default class Prs extends View {
             ? svg("mods/workspace-chrome/spinner.svg").size(13).spin(900)
             : svg("mods/shepherdr-prs/refresh.svg").size(13))))
       .child(div().flex_1().min_h(0).relative()
-        .child(v_flex().id("prs-list").absolute().inset_0().overflow_y_scroll().p(6).gap(4).children(this.prs.map(row))
-          .when(this.prs.length === 0, (el) => el.child(div().p(8).text_size(12).text_color(t.dim).child(this.note ?? (this.loading ? "Loading pull requests…" : "")))))
+        .child(v_flex().id("prs-list").absolute().inset_0().overflow_y_scroll().p(6).gap(4)
+          .when(Boolean(current), (el) => el.child(current).when(others.length > 0, (el) => el.child(heading("Other pull requests"))))
+          .children(others.map(row))
+          .when(this.prs.length === 0 && !current, (el) => el.child(div().p(8).text_size(12).text_color(t.dim).child(this.note ?? (this.loading ? "Loading pull requests…" : "")))))
         .child(Scrollbar.vertical("prs-list").absolute().inset_0()));
   }
 }
