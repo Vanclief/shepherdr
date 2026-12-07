@@ -7,7 +7,8 @@
 # with the hook's JSON on stdin:
 #   sh report.sh claude|agy|codex
 # Does nothing outside Herdr, before the conversation has an id, or for an
-# agent that another agent started.
+# agent that another agent started. Codex must run with --no-daemon: otherwise
+# its shared background server runs the hook, and that is not in any tab.
 set -eu
 agent=$1
 case $agent in
@@ -44,7 +45,8 @@ done
 # account it runs on and its flags, without the ones that pick a conversation
 # and without the prompt it started with (a bare word). A flag takes the next
 # word unless it is one of $no_value.
-# grug: Antigravity and Codex come back without their flags (model, mode).
+# grug: Antigravity and Codex come back without their flags (model, mode),
+# but for Codex's --no-daemon, which this needs to report again.
 # Keeping them needs the same table for each; add it when one is missed.
 argv=$(printf '%s' "$terminal" | jq -r --arg agent "$agent" --arg id "$id" --arg account "${CLAUDE_CONFIG_DIR:-}" '
   ["--continue", "-c", "--fork-session", "--resume", "-r", "--session-id"] as $drop
@@ -61,7 +63,7 @@ argv=$(printf '%s' "$terminal" | jq -r --arg agent "$agent" --arg id "$id" --arg
     (if $account == "" then [] else ["env", "CLAUDE_CONFIG_DIR=" + $account] end)
     + ["claude"] + (.foreground.argv[1:] | kept) + ["--resume", $id]
   elif $agent == "agy" then ["agy", "--conversation", $id]
-  else ["codex", "resume", $id]
+  else ["codex"] + (.foreground.argv | map(select(. == "--no-daemon"))) + ["resume", $id]
   end | map(@base64) | join(",")')
 
 # Signed with the terminal's token, and written to the agent's terminal: a hook

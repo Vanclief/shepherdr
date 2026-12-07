@@ -369,16 +369,22 @@ was started with, such as `--model`), `agy --conversation <id>` or
 
 - **Claude Code:** a `SessionStart` hook in the `settings.json` of every account.
 - **Codex:** a `SessionStart` hook in `~/.codex/hooks.json`. Codex skips a new
-  hook until you trust it: type `/hooks` in Codex once.
+  hook until you trust it: type `/hooks` in Codex once. And start Codex as
+  `codex --no-daemon`: without it Codex's shared background server runs the
+  hook, and that can't tell which tab the conversation is in, so nothing is
+  reported.
 - **Antigravity:** nothing more: `agy-statusline.sh` calls it.
 
 It works for conversations started after that, in a terminal Herdr keeps
 (`hc keep`, as Herdr's tabs are). What to expect:
 
 - A conversation with no message yet has nothing to reopen: the tab comes back
-  as a shell (after Claude Code or Codex say they found no such conversation).
+  as a shell (after Claude Code says it found no such conversation).
 - An agent you quit stays quit.
-- Antigravity and Codex come back without the flags they were started with.
+- Antigravity and Codex come back without the flags they were started with
+  (but for Codex's `--no-daemon`).
+- Codex reports when you send a message, not when it starts: a tab that came
+  back is covered again from the next message you send it.
 - Claude Code in your home folder comes back at its "trust this folder?" question.
 - Every tab's agent starts at once.
 

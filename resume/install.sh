@@ -26,5 +26,5 @@ for dir in "$HOME"/.claude "$HOME"/.claude-*; do
 done
 for dir in "$HOME"/.codex "$HOME"/.codex-*; do
   [ -d "$dir" ] || continue
-  if hook "$dir/hooks.json" codex; then echo "Codex: hooked ${dir#"$HOME"/}. Codex skips a new hook until you trust it: type /hooks in Codex once"; fi
+  if hook "$dir/hooks.json" codex; then echo "Codex: hooked ${dir#"$HOME"/}. Codex skips a new hook until you trust it: type /hooks in Codex once. It reports only when started as: codex --no-daemon"; fi
 done
