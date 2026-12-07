@@ -146,15 +146,20 @@ export default class Browsers extends View {
         .child(state);
     };
 
+    // How long it has been up, with the moment it started in the tooltip.
+    const uptime = (d, key) => d.started == null ? null : h_flex().id(`browser-up-${key}`).flex_none().gap(4).items_center()
+      .text_size(11).text_color(t.dim).tooltip(`Up since ${new Date(d.started * 1000).toLocaleString()}`)
+      .child(svg("mods/workspace-chrome/clock.svg").size(11)).child(ago(d.started));
+
     // Stop (or Kill, for a process with no files) asks once more in place; Clean only deletes leftover files.
-    // Quiet until pointed at; red once it asks.
-    const stopButton = (d) => {
+    // `quiet`: only its word until the row is pointed at. Red once it asks.
+    const stopButton = (d, quiet = false) => {
       const key = keyOf(d), busy = this.stopping.has(key), armed = this.armed === key;
       const label = d.name == null ? "Kill" : d.alive ? "Stop" : "Clean";
       return h_flex().id(`browser-stop-${key}`).h(20).min_w(36).px(6).flex_none().items_center().justify_center().rounded(5)
         .cursor_pointer().text_size(11).font_medium()
         .when(armed, (el) => el.bg(t.ansi1).text_color(t.background))
-        .when(!armed, (el) => el.bg(t.raised).text_color(t.muted)
+        .when(!armed, (el) => el.when(!quiet, (el) => el.bg(t.raised)).text_color(quiet ? t.dim : t.muted)
           .hover((s) => (d.alive ? s.bg(`${t.ansi1}26`).text_color(t.ansi1) : s.bg(t.hover).text_color(t.foreground))))
         .tooltip(d.name == null ? "Kill this process" : d.alive ? "Stop this daemon" : "Delete its leftover files")
         .on_click((_e, cx) => {
@@ -171,62 +176,65 @@ export default class Browsers extends View {
         .child(busy ? svg("mods/workspace-chrome/spinner.svg").size(11).spin(900) : armed ? `${label}?` : label);
     };
 
-    // A line under the name: a fixed icon column, so every line's text starts at the same x.
-    const line = (icon, text, h = 18) => h_flex().min_h(h).gap(6).items_center()
-      .child(h_flex().w(16).flex_none().justify_center().when(Boolean(icon), (el) => el.child(icon)))
-      .child(text);
-
     // The session that started the daemon: its program's icon and its name. Click to go there.
-    const startedBy = (key, terminal) => {
+    // Closed: the terminal's id, dim.
+    const startedBy = (key, terminal, size = 11) => {
       const s = session(terminal);
-      if (!s) return line(svg("mods/workspace-chrome/terminal.svg").size(12).text_color(t.dim),
-        div().id(`browser-session-${key}`).text_size(11).text_color(t.dim)
-          .tooltip("The terminal that started it is closed").child(`${terminal} closed`));
+      if (!s) return h_flex().id(`browser-session-${key}`).min_w(0).gap(6).items_center().text_size(size).text_color(t.dim)
+        .tooltip("The terminal that started it is closed")
+        .child(svg("mods/workspace-chrome/terminal.svg").size(12).flex_none()).child(`${terminal} closed`);
       const icon = s.program?.icon;
-      return line(!icon ? svg("mods/workspace-chrome/terminal.svg").size(12).text_color(t.muted)
-          : s.program.tint ? svg(icon).size(12) : image(icon).size(12),
-        h_flex().id(`browser-session-${key}`).min_w(0).gap(6).items_center().text_size(11).cursor_pointer()
-          .text_color(t.muted).hover((el) => el.text_color(t.foreground))
-          .tooltip("Started by this session: click to go to it")
-          .on_click(() => run(s.agent ? "agent.focus" : "pane.focus", { terminal }))
-          .child(div().min_w(0).truncate().child(s.name))
-          .when(Boolean(s.where), (el) => el.child(div().flex_none().text_color(t.dim).child(s.where))));
+      return h_flex().id(`browser-session-${key}`).min_w(0).gap(6).items_center().text_size(size).cursor_pointer()
+        .text_color(t.muted).hover((el) => el.text_color(t.foreground))
+        .tooltip("Started by this session: click to go to it")
+        .on_click(() => run(s.agent ? "agent.focus" : "pane.focus", { terminal }))
+        .child(!icon ? svg("mods/workspace-chrome/terminal.svg").size(12).flex_none()
+          : s.program.tint ? svg(icon).size(12).flex_none() : image(icon).size(12).flex_none())
+        .child(div().min_w(0).truncate().child(s.name))
+        .when(Boolean(s.where), (el) => el.child(div().flex_none().text_color(t.dim).child(s.where)));
     };
 
+    // What the row still needs words for: what to do about a waiting one, and a process with no files here
+    // (from another BH_HOME, or its files were deleted).
+    const noteOf = (d, state) => (d.name == null ? "No runtime files here" : state === "waiting" ? "Click Allow in Chrome" : null);
+
+    // An inset strip, like a small address bar: an icon, then the text. `tint` colors a strip that asks or failed.
+    const strip = (id, icon, body, tint = null) => h_flex().id(id).min_w(0).px(8).py(6).gap(8).items_start().rounded(6)
+      .when(!tint, (el) => el.bg(t.raised))
+      .when(Boolean(tint), (el) => el.bg(`${tint}1a`).text_color(tint))
+      .child(div().flex_none().h(17).flex().items_center().child(icon))
+      .child(v_flex().flex_1().min_w(0).gap(1).children([].concat(body)));
+
+    // A row: the state, name, kind, how long it has been up and Stop; under it the page in an inset strip
+    // (or what to do, or what failed, in a strip of its color); then, quietly, the session that started it.
     const row = (d, i) => {
       const key = keyOf(d), state = STATE[d.state] ? d.state : "dead", failed = this.failed.get(key);
       const page = d.connected && (d.title || d.url);
       const head = title(d.title) || shortUrl(d.url) || "(untitled)";
-      // What the row still needs words for: what to do about a waiting one, and a process with no files here
-      // (from another BH_HOME, or its files were deleted).
-      const note = d.name == null ? "No runtime files here" : state === "waiting" ? "Click Allow in Chrome" : null;
-      return v_flex().id(`browser-${key}`).flex_none().px(14).pt(10).pb(11).gap(6)
+      const note = noteOf(d, state);
+      return v_flex().id(`browser-${key}`).flex_none().px(14).pt(10).pb(11).gap(7)
         .when(i < this.daemons.length - 1, (el) => el.border_b(1).border_color(t.border))
-        // State, name, kind, how long it has been up, stop.
         .child(h_flex().h(20).gap(8).items_center()
           .child(stateWord(key, state))
           .child(div().min_w(0).truncate().text_size(13).font_medium().text_color(state === "dead" ? t.muted : t.foreground)
             .child(d.name ?? `pid ${d.pid}`))
           .when(Boolean(d.kind), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(d.kind)))
           .child(div().flex_1())
-          .when(d.started != null, (el) => el.child(h_flex().id(`browser-up-${key}`).flex_none().gap(4).items_center().text_size(11).text_color(t.dim)
-            .tooltip(`Up since ${new Date(d.started * 1000).toLocaleString()}`)
-            .child(svg("mods/workspace-chrome/clock.svg").size(11)).child(ago(d.started))))
+          .when(d.started != null, (el) => el.child(uptime(d, key)))
           .child(stopButton(d)))
-        .when(Boolean(page || d.terminal || note || failed), (el) => el.child(v_flex().gap(2)
-          // The page it is on: its title, and where it is in short; the full URL in the tooltip.
-          .when(Boolean(page), (el) => el
-            .child(line(svg("mods/shepherdr-browsers/browser.svg").size(12).text_color(t.dim),
-              div().id(`browser-title-${key}`).min_w(0).truncate().text_size(12).text_color(t.muted)
-                .tooltip(d.title ? title(d.title) : d.url).child(head)))
-            .when(Boolean(d.url && title(d.title)), (el) => el.child(line(null,
-              div().id(`browser-url-${key}`).min_w(0).truncate().text_size(11).text_color(t.dim).tooltip(d.url).child(shortUrl(d.url)), 15))))
-          .when(Boolean(note), (el) => el.child(line(null,
-            div().text_size(11.5).text_color(state === "waiting" ? t.ansi3 : t.dim).child(note))))
-          .when(Boolean(failed), (el) => el.child(line(svg("mods/workspace-chrome/x.svg").size(11).text_color(t.ansi1),
-            div().min_w(0).text_size(11.5).text_color(t.ansi1).child(failed.why))))
-          // Last, a little apart: the session that started it.
-          .when(Boolean(d.terminal), (el) => el.child(startedBy(key, d.terminal).when(Boolean(page || note || failed), (el) => el.mt(4))))));
+        // The page it is on: its title, and where it is in short; the full URL in the tooltip.
+        .when(Boolean(page), (el) => el.child(strip(`browser-page-${key}`,
+          svg("mods/shepherdr-browsers/browser.svg").size(13).text_color(t.muted),
+          [div().id(`browser-title-${key}`).min_w(0).truncate().text_size(12).text_color(t.foreground)
+            .tooltip(d.title ? title(d.title) : d.url).child(head),
+           ...(d.url && title(d.title) ? [div().id(`browser-url-${key}`).min_w(0).truncate().text_size(11).text_color(t.dim)
+             .tooltip(d.url).child(shortUrl(d.url))] : [])])))
+        .when(state === "waiting", (el) => el.child(strip(`browser-note-${key}`,
+          svg("mods/shepherdr-browsers/browser.svg").size(13), div().text_size(11.5).child(note), t.ansi3)))
+        .when(Boolean(note) && state !== "waiting", (el) => el.child(div().text_size(11.5).text_color(t.dim).child(note)))
+        .when(Boolean(failed), (el) => el.child(strip(`browser-failed-${key}`,
+          svg("mods/workspace-chrome/x.svg").size(12), div().min_w(0).text_size(11.5).child(failed.why), t.ansi1)))
+        .when(Boolean(d.terminal), (el) => el.child(div().pl(2).child(startedBy(key, d.terminal))));
     };
 
     const stale = this.daemons.filter((d) => d.state === "stale").length;
