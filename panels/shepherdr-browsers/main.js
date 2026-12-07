@@ -1,14 +1,16 @@
 // The browser-harness daemons on this computer, from daemons.sh: one row per
-// daemon with its state, how long it has been up and the page it is on, and a
-// button that stops it (`daemons.sh stop`, which first checks it is still the
-// daemon the row shows). A daemon that answers but has lost its browser (often
-// left over for days) is tinted orange so it stands out. Pulls every 20 seconds
-// while the side panel shows it, and on ↻.
-import { View, div, svg } from "gpui-kit";
+// daemon with its state, how long it has been up, the page it is on and the
+// Herdr session that started it (click it to go there), and a Stop that asks
+// once more before it stops it (`daemons.sh stop`, which first checks it is
+// still the daemon the row shows). The state is a word: filled while the daemon
+// is up, red with an x for one that answers but has lost its browser (often
+// left over for days). Pulls every 20 seconds while the side panel shows it,
+// and on ↻.
+import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex, Scrollbar } from "gpui-base";
-import { appHome, exec, theme, checking, layout } from "herdr";
+import { appHome, exec, run, agents, panes, theme, checking, layout } from "herdr";
 
-const EVERY = 20000, ORANGE = "#f2903d";
+const EVERY = 20000;
 const HELPER = () => `${appHome()}/mods/shepherdr-browsers/daemons.sh`;
 
 function find(node, id) {
@@ -37,6 +39,18 @@ const ago = (seconds) => {
 // The harness marks the tabs it drives with a horse in front of the title.
 const title = (s) => (s ?? "").replace(/^\u{1F434}\s*/u, "");
 
+// Same as the agents mod: drops a status glyph, keeps a leading bracket or quote.
+const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, "").replace(/^\[ [!.] \] /, "").trim();
+
+// The session in a Herdr terminal: its name, where it is and its program, or
+// null once the terminal is gone.
+function session(terminal) {
+  const a = agents().find((x) => x.address === terminal);
+  if (a) return { name: a.pane_name ?? (clean(a.title) || a.program.name), where: `${a.space_name} / ${a.tab_name}`, program: a.program, agent: true };
+  const p = panes().find((x) => x.terminal === terminal);
+  return p ? { name: p.name ?? (clean(p.title) || p.program.name), where: null, program: p.program, agent: false } : null;
+}
+
 export default class Browsers extends View {
   init(_props, cx) {
     this.daemons = [];
@@ -45,6 +59,7 @@ export default class Browsers extends View {
     this.again = false; // a pull was asked for while one was running
     this.at = 0; // when the last pull started
     this.stopping = new Set(); // row keys being stopped
+    this.armed = null; // the row key whose Stop was clicked once
     this.failed = new Map(); // row key -> { why, at }: a stop that failed
     if (checking()) return;
     this.load(cx);
@@ -106,60 +121,107 @@ export default class Browsers extends View {
     // Back on screen after a while hidden: pull now rather than at the next tick.
     if (!checking() && !this.loading && shown() && Date.now() - this.at > EVERY) this.load(cx);
     const t = theme();
-    // Connected to a browser; waiting for Chrome's Allow; up but not answering
-    // yet; answering without a browser (stale); or only files left behind.
+    // The state as the helper names it: its color, whether it is up now, and what it means.
+    // Green has a browser, yellow waits on you, blue is on its way, red has lost its browser.
     const STATE = {
-      connected: [t.done, "Browser connected", null],
-      waiting: [t.working, "Waiting for Chrome's Allow remote debugging popup", "Waiting for Chrome's Allow"],
-      starting: [t.muted, "Running, not answering yet", "Starting, or not answering"],
-      stale: [ORANGE, "Running, no browser", "Up, no browser"],
-      dead: [t.border, "Not running: files left behind", "Not running"],
+      connected: [t.ansi2, true, "Has a browser"],
+      waiting: [t.ansi3, true, "Waiting for you to click Allow in Chrome's remote debugging popup"],
+      starting: [t.ansi4, true, "Up, not answering yet"],
+      stale: [t.ansi1, true, "Up, but it has lost its browser"],
+      dead: [t.dim, false, "Not running: only its files are left"],
     };
 
+    // The state word is the light: filled while the daemon is up, an outline when it is not.
+    const stateWord = (key, state) => {
+      const [color, up, means] = STATE[state];
+      return h_flex().id(`browser-state-${key}`).h(18).px(6).gap(3).flex_none().items_center().rounded(4)
+        .text_size(10.5).font_medium().tooltip(means)
+        .when(up, (el) => el.bg(color).text_color(t.background))
+        .when(!up, (el) => el.border_1().border_color(color).text_color(color))
+        .when(state === "stale", (el) => el.child(svg("mods/workspace-chrome/x.svg").size(10)))
+        .child(state);
+    };
+
+    // Stop (or Kill, for a process with no files) asks once more in place; Clean only deletes leftover files.
     const stopButton = (d) => {
-      const key = keyOf(d), busy = this.stopping.has(key);
-      return div().id(`browser-stop-${key}`).size(22).flex_none().flex().items_center().justify_center().rounded(5).cursor_pointer()
-        .text_color(busy ? t.working : t.dim).hover((s) => s.bg(t.hover).text_color(t.blocked))
-        .tooltip(d.name == null ? "Kill process" : d.alive ? "Stop daemon" : "Clean up")
-        .on_click((_e, cx) => { this.stop(d, cx); cx.notify(); })
-        .child(busy
-          ? svg("mods/workspace-chrome/spinner.svg").size(12).spin(900)
-          : svg(d.alive ? "mods/workspace-chrome/square.svg" : "mods/workspace-chrome/x.svg").size(11));
+      const key = keyOf(d), busy = this.stopping.has(key), armed = this.armed === key;
+      const label = d.name == null ? "Kill" : d.alive ? "Stop" : "Clean";
+      return h_flex().id(`browser-stop-${key}`).h(20).px(7).flex_none().items_center().rounded(5).cursor_pointer()
+        .text_size(11).border_1()
+        .when(armed, (el) => el.bg(t.ansi1).border_color(t.ansi1).text_color(t.background))
+        .when(!armed, (el) => el.border_color(t.border).text_color(t.muted)
+          .hover((s) => (d.alive ? s.border_color(t.ansi1).text_color(t.ansi1) : s.bg(t.hover).text_color(t.foreground))))
+        .tooltip(d.name == null ? "Kill this process" : d.alive ? "Stop this daemon" : "Delete its leftover files")
+        .on_click((_e, cx) => {
+          if (busy) return;
+          if (d.alive && !armed) {
+            this.armed = key;
+            cx.timer.after(3000, (cx) => { if (this.armed === key) { this.armed = null; cx.notify(); } });
+          } else {
+            this.armed = null;
+            this.stop(d, cx);
+          }
+          cx.notify();
+        })
+        .child(busy ? svg("mods/workspace-chrome/spinner.svg").size(11).spin(900) : armed ? `${label}?` : label);
+    };
+
+    // The session that started the daemon: its program's icon and its name. Click to go there.
+    const startedBy = (key, terminal) => {
+      const s = session(terminal);
+      if (!s) return h_flex().pl(2).gap(6).items_center().text_size(11.5).text_color(t.dim)
+        .child(svg("mods/workspace-chrome/terminal.svg").size(12).flex_none())
+        .child(div().id(`browser-session-${key}`).tooltip("The terminal that started it is closed").child(`${terminal} closed`));
+      const icon = s.program?.icon;
+      return h_flex().id(`browser-session-${key}`).pl(2).gap(6).items_center().text_size(11.5).rounded(4).cursor_pointer()
+        .text_color(t.muted).hover((el) => el.text_color(t.foreground))
+        .tooltip("Started by this session: click to go to it")
+        .on_click(() => run(s.agent ? "agent.focus" : "pane.focus", { terminal }))
+        .child(!icon ? svg("mods/workspace-chrome/terminal.svg").size(12).flex_none()
+          : s.program.tint ? svg(icon).size(12).flex_none() : image(icon).size(12).flex_none())
+        .child(div().min_w(0).truncate().child(s.name))
+        .when(Boolean(s.where), (el) => el.child(div().flex_none().text_color(t.dim).child(s.where)));
     };
 
     const row = (d) => {
       const key = keyOf(d), state = STATE[d.state] ? d.state : "dead", failed = this.failed.get(key);
-      const [dot, dotText] = STATE[state];
-      // A process with no files here: from another BH_HOME, or its files were deleted.
-      const line = d.name == null ? "No runtime files here" : STATE[state][2];
       const page = d.connected && (d.title || d.url);
-      return v_flex().id(`browser-${key}`).flex_none().px(10).py(8).gap(4).rounded(8)
-        .border_1().border_color(state === "stale" ? `${ORANGE}66` : "#00000000")
-        .when(state === "stale", (el) => el.bg(`${ORANGE}14`))
-        // Name line: state dot, name, kind, how long it has been up, stop.
+      // What the row still needs words for: what to do about a waiting one, and a process with no files here
+      // (from another BH_HOME, or its files were deleted).
+      const line = d.name == null ? "No runtime files here" : state === "waiting" ? "Click Allow in Chrome" : null;
+      return v_flex().id(`browser-${key}`).flex_none().px(10).py(8).gap(5).rounded(8)
+        // State, name, kind, how long it has been up, stop.
         .child(h_flex().gap(8).items_center()
-          .child(div().id(`browser-dot-${key}`).size(8).flex_none().rounded(4).bg(dot).tooltip(dotText))
-          .child(div().min_w(0).truncate().text_size(13).font_medium().text_color(state === "dead" ? t.muted : t.foreground)
+          .child(stateWord(key, state))
+          .child(div().min_w(0).truncate().text_size(13).text_color(state === "dead" ? t.muted : t.foreground)
             .child(d.name ?? `pid ${d.pid}`))
           .when(Boolean(d.kind), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(d.kind)))
           .child(div().flex_1())
-          .when(d.started != null, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(ago(d.started))))
+          .when(d.started != null, (el) => el.child(h_flex().id(`browser-up-${key}`).flex_none().gap(3).items_center().text_size(11).text_color(t.dim)
+            .tooltip(`Up since ${new Date(d.started * 1000).toLocaleString()}`)
+            .child(svg("mods/workspace-chrome/clock.svg").size(11)).child(ago(d.started))))
           .child(stopButton(d)))
-        // The page it is on, or why it has none.
+        // The page it is on.
         .when(Boolean(page), (el) => el
-          .child(div().id(`browser-title-${key}`).pl(16).min_w(0).truncate().text_size(12).text_color(t.foreground)
-            .tooltip(title(d.title)).child(title(d.title) || "(untitled)"))
-          .when(Boolean(d.url), (el) => el.child(div().id(`browser-url-${key}`).pl(16).min_w(0).truncate().text_size(11)
+          .child(h_flex().pl(2).gap(6).items_center()
+            .child(svg("mods/shepherdr-browsers/browser.svg").size(12).flex_none().text_color(t.muted))
+            .child(div().id(`browser-title-${key}`).min_w(0).truncate().text_size(12).text_color(t.foreground)
+              .tooltip(title(d.title)).child(title(d.title) || "(untitled)")))
+          .when(Boolean(d.url), (el) => el.child(div().id(`browser-url-${key}`).pl(20).min_w(0).truncate().text_size(11)
             .text_color(t.dim).tooltip(d.url).child(d.url))))
-        .when(Boolean(line), (el) => el.child(div().pl(16).text_size(11.5).text_color(state === "stale" ? ORANGE : t.dim).child(line)))
-        .when(Boolean(failed), (el) => el.child(div().pl(16).text_size(11.5).text_color(t.blocked).child(failed.why)));
+        .when(Boolean(d.terminal), (el) => el.child(startedBy(key, d.terminal)))
+        .when(Boolean(line), (el) => el.child(div().pl(2).text_size(11.5).text_color(state === "waiting" ? t.ansi3 : t.dim).child(line)))
+        .when(Boolean(failed), (el) => el.child(div().pl(2).text_size(11.5).text_color(t.ansi1).child(failed.why)));
     };
 
+    const stale = this.daemons.filter((d) => d.state === "stale").length;
     return v_flex().id("browsers").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground)
       .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
         .child(div().font_semibold().text_size(13).child("Browsers"))
         .when(this.daemons.length > 0, (el) => el.child(div().h(18).px(6).flex().items_center().rounded(9).bg(t.raised)
           .text_size(10.5).font_medium().text_color(t.muted).child(String(this.daemons.length))))
+        .when(stale > 0, (el) => el.child(h_flex().h(18).px(6).gap(3).items_center().rounded(4).border_1().border_color(t.ansi1)
+          .text_size(10.5).font_medium().text_color(t.ansi1).child(svg("mods/workspace-chrome/x.svg").size(10)).child(`${stale} stale`)))
         .child(div().flex_1())
         .child(div().id("browsers-refresh").size(22).flex_none().flex().items_center().justify_center().rounded(5).cursor_pointer()
           .text_color(this.loading ? t.working : t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip("Refresh")
