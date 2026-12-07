@@ -2,8 +2,10 @@
 # Prints the browser-harness daemons on this computer as one JSON array: every
 # name with a socket or pid file in the harness's runtime folder, plus any of
 # your daemon processes left with neither. Each one is
-#   { "name", "pid", "alive", "started", "kind", "connected", "state", "title", "url" }
-# with `started` in Unix seconds, and `name` null for a process with no files.
+#   { "name", "pid", "alive", "started", "kind", "connected", "state", "title", "url", "terminal" }
+# with `started` in Unix seconds, `name` null for a process with no files, and
+# `terminal` the Herdr terminal it was started from (HC_TERMINAL_ID in its
+# environment), or null. That is who started it, not everyone who uses it.
 # `state` is one of:
 #   connected  it answers and has a browser
 #   stale      it answers, but has lost its browser
@@ -91,6 +93,19 @@ def procs(pid=None):
             found[int(f[0])] = int(time.mktime(time.strptime(" ".join(f[1:6]), "%a %b %d %H:%M:%S %Y")))
     return found
 
+# The Herdr terminal each of these processes was started from, by pid.
+def terminals(pids):
+    found = {}
+    for pid in pids:
+        try:  # Linux
+            env = Path(f"/proc/{pid}/environ").read_bytes().decode(errors="replace").replace("\0", " ")
+        except OSError:  # macOS: ps prints the environment after the command
+            env = subprocess.run(["ps", "-E", "-ww", "-p", str(pid), "-o", "command="], capture_output=True, text=True).stdout
+        m = re.search(r"(?:^| )HC_TERMINAL_ID=(\S+)", env)
+        if m:
+            found[pid] = m.group(1)
+    return found
+
 def daemon(name, running):
     pong = ping(name) if (runtime / f"bu-{name}.sock").exists() else None
     status = ask(name, "connection_status") if pong else None
@@ -165,5 +180,8 @@ with ThreadPoolExecutor(8) as pool:
 known = {d["pid"] for d in daemons}
 daemons += [{"name": None, "pid": pid, "alive": True, "started": at, "kind": None, "connected": False, "state": "starting", "title": None, "url": None}
             for pid, at in sorted(running.items()) if pid not in known]
+started_from = terminals([d["pid"] for d in daemons if d["alive"] and d["pid"]])
+for d in daemons:
+    d["terminal"] = started_from.get(d["pid"])
 print(json.dumps(daemons))
 PY
