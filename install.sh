@@ -57,6 +57,11 @@ if [ -f "$HOME/.claude/settings.json" ] && ! grep -rqs "shepherdr-pane/statuslin
   echo "Claude Code: in your status line script, add: printf '%s' \"\$input\" | sh $mods/shepherdr-pane/statusline.sh" >&2
 fi
 
+# Each agent tells Herdr how to reopen its conversation, so a tab lost in a
+# reboot comes back in it: resume/report.sh, as a hook of Claude Code and Codex
+# (Antigravity's status line above calls it).
+sh "$repo/resume/install.sh"
+
 # With --config, my own Herdr config too (config/<path> ->
 # ~/.config/herdr-app/<path>). A file Herdr made before is kept as <path>.orig.
 app="$HOME/.config/herdr-app"

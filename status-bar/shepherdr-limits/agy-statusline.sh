@@ -6,6 +6,9 @@
 input=$(cat)
 pane_hook="$HOME/.config/herdr-app/mods/shepherdr-pane/statusline.sh"
 [ -x "$pane_hook" ] && printf '%s' "$input" | /bin/sh "$pane_hook" >/dev/null 2>&1 &
+# And tells Herdr how to reopen this conversation if the tab is lost. Not in
+# the background: it finds agy as the process that started this script.
+printf '%s' "$input" | /bin/sh "$(dirname "$0")/../../resume/report.sh" agy >/dev/null 2>&1
 dir="$HOME/.cache/herdr-limits"
 limits=$(printf '%s' "$input" | jq -c 'select(.quota) | {at: now, quota}' 2>/dev/null)
 if [ -n "$limits" ]; then

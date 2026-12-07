@@ -355,6 +355,33 @@ Accounts go by their folder's name: `main` for `~/.claude`, `work` for
 `yellow`, `blue`, `purple` or `cyan` from your theme, or `#rrggbb`. Without the
 file, accounts keep their folder names. Changes show within a minute.
 
+## Conversations that come back after a reboot
+
+Herdr brings a kept terminal back after a reboot or a crash, but as an empty
+shell: Claude Code, Antigravity and Codex don't tell it how to reopen their
+conversation ([Program Resume Protocol](https://www.superlogical.com/rex/docs/build/program-resume)).
+`resume/report.sh` tells it for them, so the tab comes back in the same
+conversation: `claude --resume <id>` (on the same account, with the flags it
+was started with, such as `--model`), `agy --conversation <id>` or
+`codex resume <id>`, run in a new shell in the same folder.
+
+`install.sh` sets it up on the machine it runs on (needs `jq`):
+
+- **Claude Code:** a `SessionStart` hook in the `settings.json` of every account.
+- **Codex:** a `SessionStart` hook in `~/.codex/hooks.json`. Codex skips a new
+  hook until you trust it: type `/hooks` in Codex once.
+- **Antigravity:** nothing more: `agy-statusline.sh` calls it.
+
+It works for conversations started after that, in a terminal Herdr keeps
+(`hc keep`, as Herdr's tabs are). What to expect:
+
+- A conversation with no message yet has nothing to reopen: the tab comes back
+  as a shell (after Claude Code or Codex say they found no such conversation).
+- An agent you quit stays quit.
+- Antigravity and Codex come back without the flags they were started with.
+- Claude Code in your home folder comes back at its "trust this folder?" question.
+- Every tab's agent starts at once.
+
 ## Editing
 
 Edit a mod here and save: watchman (set up by `install.sh`) runs `reload.sh`,
