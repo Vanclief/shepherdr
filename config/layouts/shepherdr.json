@@ -64,7 +64,7 @@
         }
       ],
       "size": {
-        "px": 268
+        "px": 290
       },
       "min": 44,
       "max": 480,
@@ -171,15 +171,14 @@
                       }
                     }
                   ],
-                  "active": "usage"
+                  "active": "prs"
                 }
               ],
               "size": {
                 "px": 368
               },
               "min": 280,
-              "max": 900,
-              "hidden": true
+              "max": 900
             }
           ],
           "padding": 8,
@@ -206,7 +205,7 @@
                 "mod": "shepherdr-limits"
               },
               "size": {
-                "weight": 3
+                "px": 920
               }
             },
             {
