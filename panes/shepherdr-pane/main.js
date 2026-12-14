@@ -10,7 +10,8 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { panes, props, run, theme, home, appHome, layout, readTextFile, checking, exec, hc } from "herdr";
+import { panes, props, run, theme, home, appHome, layout, readTextFile, watchFolder, checking, exec, hc } from "herdr";
+import { CodexSession, codexLeft } from "./codex.js";
 
 // Match the first visible tab frame, including the active child of a stack.
 function paneFrame(node) {
@@ -68,34 +69,14 @@ function contextTone(tokens, window) {
   const level = Math.max(STEPS.filter((n) => tokens >= n).length, [0.5, 0.75, 0.9].filter((n) => share >= n).length);
   return [GREEN, YELLOW, ORANGE, RED][level];
 }
-// The last turn's settings and token count from the Codex session log process $1
-// (or a child) has open, then the model's display name. Lines for read() to parse.
-const CODEX = `for p in "$1" $(pgrep -P "$1"); do
-  f=$(ls -l /proc/$p/fd 2>/dev/null | grep -o '/[^ ]*/rollout-[^ ]*\\.jsonl' | head -n1)
-  [ -n "$f" ] || f=$(lsof -Fn -p "$p" 2>/dev/null | sed -n 's/^n\\(.*rollout-.*\\.jsonl\\)$/\\1/p' | head -n1)
-  [ -n "$f" ] && break
-done
-[ -n "$f" ] || exit 0
-tail -c 4000000 "$f" | grep -F '"type":"turn_context"' | tail -n1
-tail -c 4000000 "$f" | grep -F '"type":"token_count"' | tail -n1
-m=$(tail -c 4000000 "$f" | grep -F '"type":"turn_context"' | tail -n1 | sed -n 's/.*"model":"\\([^"]*\\)".*/\\1/p')
-grep -A1 "\\"slug\\": \\"$m\\"" "$HOME/.codex/models_cache.json" 2>/dev/null | sed -n 's/.*"display_name": "\\(.*\\)".*/\\1/p' | head -n1`;
-function codexInfo(stdout) {
-  const [ctxLine, countLine, name] = stdout.split("\n");
-  try {
-    const turn = JSON.parse(ctxLine).payload;
-    const info = countLine ? JSON.parse(countLine).payload?.info : null;
-    return { model: name || turn.model, effort: turn.effort ?? null,
-      tokens: info?.last_token_usage?.total_tokens ?? null, window: info?.model_context_window ?? null };
-  } catch { return null; }
-}
+
 const AGENTS = ["claude-code", "antigravity", "pi", "codex"];
 const fmt = (n) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
 
 export default class Pane extends View {
   init(_props, cx) {
     this.hovered = false;
-    this.claude = null;
+    this.agentInfo = null;
     if (checking()) return;
     this.read(cx);
     cx.timer.every(2000, (cx) => this.read(cx));
@@ -105,38 +86,53 @@ export default class Pane extends View {
     return panes().find((p) => p.pane === props()?.pane);
   }
 
+  // A switch away and back starts a new read even for the same terminal.
+  currentOwner(cx) {
+    const { app, terminal } = this.me() ?? {};
+    if (app !== this.owner?.app || terminal !== this.owner?.terminal) {
+      this.owner?.codex?.stop();
+      this.owner = { app, terminal };
+      if (this.agentInfo) { this.agentInfo = null; cx.notify(); }
+    }
+    return this.owner;
+  }
+
   // The agent's latest model, effort and context, for agent panes.
   read(cx) {
-    const p = this.me();
-    if (!AGENTS.includes(p?.app) || !p.terminal) {
-      if (this.claude) { this.claude = null; this.seen = null; cx.notify(); }
-      return;
-    }
-    if (this.busy) return;
-    this.busy = true;
+    const p = this.currentOwner(cx);
+    if (!AGENTS.includes(p?.app) || !p.terminal || p.busy) return;
+    p.busy = true;
     cx.spawn(async (cx) => {
       try {
+        if (p !== this.owner) return;
+        if (p.app === "codex") {
+          p.codex ??= new CodexSession(p.terminal, { hc, exec, readTextFile, watchFolder });
+          const info = await p.codex.read(cx).catch(() => { p.codex.stop(); return null; });
+          // A delayed lookup may have started a watch after the switch.
+          if (p !== this.currentOwner(cx)) { p.codex.stop(); return; }
+          if (this.agentInfo !== info) {
+            this.agentInfo = info;
+            cx.notify();
+          }
+          return;
+        }
         const [text, accounts] = await Promise.all([this.fetch(p).catch(() => null), readAccounts()]);
-        const seen = p.terminal + text + JSON.stringify(accounts);
-        if (seen === this.seen) return;
-        this.seen = seen;
+        if (p !== this.currentOwner(cx)) return;
+        const seen = text + JSON.stringify(accounts);
+        if (seen === p.seen) return;
+        p.seen = seen;
         this.accounts = accounts;
-        try { this.claude = !text ? null : p.app === "codex" ? codexInfo(text) : JSON.parse(text); } catch { this.claude = null; }
+        try { this.agentInfo = text ? JSON.parse(text) : null; } catch { this.agentInfo = null; }
         cx.notify();
-      } finally { this.busy = false; }
+      } finally { p.busy = false; }
     });
   }
 
-  // What read() parses: the saved JSON, or for Codex the lines CODEX prints.
+  // Claude Code, Antigravity and pi save one JSON file per terminal.
   async fetch(p) {
     const slash = p.terminal.indexOf("/");
     const on = slash < 0 ? null : p.terminal.slice(0, slash);
     const id = p.terminal.slice(slash + 1);
-    if (p.app === "codex") {
-      const pid = JSON.parse((await hc(["get", p.terminal])).stdout).foreground?.pid;
-      if (!pid) return null;
-      return (await exec("/bin/sh", ["-c", CODEX, "sh", String(pid)], { on, timeout: 5000 })).stdout.trim() || null;
-    }
     if (!on) return readTextFile(`${home()}/.cache/herdr-agents/${id}.json`);
     return (await exec("/bin/sh", ["-c", 'cat "$HOME/.cache/herdr-agents/$1.json" 2>/dev/null', "sh", id], { on, timeout: 5000 })).stdout || null;
   }
@@ -157,11 +153,12 @@ export default class Pane extends View {
 
   // Model, effort, the context left (a bar that empties, the % and the tokens
   // used), then the account.
-  info(t) {
-    const c = this.claude;
-    if (!c) return null;
+  info(t, p) {
+    const c = this.agentInfo;
+    if (!c || p.app !== this.owner.app || p.terminal !== this.owner.terminal) return null;
     const tokens = typeof c.tokens === "number" ? c.tokens : null;
-    const left = tokens == null || !c.window ? null : Math.max(0, Math.round(100 * (1 - tokens / c.window)));
+    const left = tokens == null || !c.window ? null
+      : this.owner.codex ? codexLeft(tokens, c.window) : Math.max(0, Math.round(100 * (1 - tokens / c.window)));
     const color = left == null ? null : contextTone(tokens, c.window);
     const account = c.account == null ? null : look(t, this.accounts, "claude", accountName(c.account));
     const tint = account?.color ?? t.ansi3 ?? t.accent;
@@ -187,7 +184,7 @@ export default class Pane extends View {
     const st = p.status;
     const pane = p.pane;
     const bottom = paneFrame(layout())?.header?.position === "bottom";
-    const info = this.info(t);
+    const info = this.info(t, p);
     return h_flex()
       .id(`pane-head-${pane}`)
       .size_full()

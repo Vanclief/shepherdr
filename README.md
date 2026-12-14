@@ -282,9 +282,8 @@ NoLiMa and Chroma's "Context Rot"), so it turns yellow at 100k tokens, orange
 at 150k and red at 200k, whatever the window. A small window also turns at
 half, three quarters and 90% used.
 
-Each agent tells it differently, and each writes
-`~/.cache/herdr-agents/<terminal>.json` on the machine it runs on (nothing
-outside Herdr):
+Claude Code, Antigravity and pi write `~/.cache/herdr-agents/<terminal>.json`
+on the machine they run on. The bar reads Codex's own log directly.
 
 `install.sh` does the pi and Antigravity part on the machine it runs on; run it
 on each machine with agents (Herdr's app needn't be there).
@@ -301,7 +300,23 @@ on each machine with agents (Herdr's app needn't be there).
   `shepherdr-limits/agy-statusline.sh`, which calls it, unless Antigravity has
   a status line already.
 - **pi**: `install.sh` links `pi-herdr.ts` into `~/.pi/agent/extensions/`. pi loads it when it starts.
-- **Codex** needs nothing: the bar reads the session log Codex has open.
+- **Codex** needs no hook. The bar caches the open rollout path per pane
+  and reads new, complete lines as the file grows. It watches local changes
+  and checks the path every ten seconds. Remote panes and panes without a
+  watcher poll every two seconds. After compaction, the bar waits for a new
+  token count before showing a percentage.
+
+  The bar looks for the shared server in Herdr's `CODEX_HOME` (default
+  `~/.codex`). It uses `jq` and an explicit resume ID or, for a fresh
+  session, a unique log started in the same directory within two seconds
+  of launch. Switching conversations inside Codex can leave the original
+  log open. The bar can keep showing that session with the shared server.
+  With `--no-daemon` and multiple open logs, it uses `jq` to exclude
+  subagents and hides the indicator unless one conversation remains.
+
+  The percentage follows [Codex's calculation](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/protocol/src/protocol.rs#L2627-L2667).
+  It excludes a 12,000-token baseline from both usage and capacity. The token
+  count beside it includes that baseline.
 
 A pane shows its line after the agent's next reply there.
 
