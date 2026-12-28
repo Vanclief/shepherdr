@@ -28,6 +28,7 @@ export class AutoCompact {
     this.terminal = terminal;
     this.hc = hc;
     this.sleep = sleep;
+    this.finished = null; // when the agent stopped working, null while it works
     this.done = undefined; // the answer already dealt with, by when it finished
     this.answer = null; // the one waiting: { since, at, seen, draft }
   }
@@ -37,7 +38,12 @@ export class AutoCompact {
   // is past the sweet spot.
   async tick({ since, minutes, due }, now = Date.now()) {
     if (this.busy) return;
-    if (since == null) { this.done ??= null; return; }
+    // The context shrank, so its own compaction is over, even with a queued
+    // message already running.
+    if (!due) this.sent = false;
+    if (since == null) { this.finished = null; this.done ??= null; return; }
+    // Codex reports a new time at the first key typed after an answer. Keep the first.
+    since = this.finished ??= since;
     // Leaves alone what finished before this started, or while it was off, and
     // the end of its own compaction.
     if (this.done === undefined || !minutes || this.sent) {
@@ -49,9 +55,11 @@ export class AutoCompact {
     }
     if (since === this.done) return;
     if (this.answer?.since !== since) this.answer = { since, at: now, checkAt: 0, seen: null, draft: null };
-    if (!due || now - this.answer.at < minutes * 60_000 || now < this.answer.checkAt) return;
+    // The first look at the input is early, so the second is on time.
+    const left = this.answer.at + minutes * 60_000 - now;
+    if (!due || left > RECHECK_MS || now < this.answer.checkAt) return;
     this.busy = true;
-    try { await this.compact(this.answer, now); } finally { this.busy = false; }
+    try { await this.compact(this.answer, now, left <= 0); } finally { this.busy = false; }
   }
 
   async input() {
@@ -59,14 +67,14 @@ export class AutoCompact {
     return code === 0 ? inputText(this.app, stdout) : null;
   }
 
-  async compact(answer, now) {
+  async compact(answer, now, ready) {
     answer.checkAt = now + RECHECK_MS;
     const text = await this.input();
     // Text that changed since the last look is someone typing. Text that stays is a
     // hint or a left draft: typing tells which, and a draft is then left alone.
     const still = text === "" || text === answer.seen;
     answer.seen = text;
-    if (text == null || !still || (text && text === answer.draft)) return;
+    if (!ready || text == null || !still || (text && text === answer.draft)) return;
 
     await this.hc(["keys", this.terminal, ...COMMAND]);
     let typed;

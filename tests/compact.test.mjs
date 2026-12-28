@@ -41,7 +41,7 @@ test("compacts once, the set minutes after an answer", async () => {
   await a.tick(1, 60 * MIN);
   await a.tick(null, 61 * MIN);
   await a.tick(2, 62 * MIN);
-  await a.tick(2, 66.9 * MIN);
+  await a.tick(2, 66.5 * MIN); // looks at the input, half a minute early
   assert.deepEqual(a.sent, []);
   await a.tick(2, 67 * MIN);
   assert.deepEqual(a.sent, ["/compact"]);
@@ -50,7 +50,9 @@ test("compacts once, the set minutes after an answer", async () => {
   await a.tick(3, 68 * MIN); // the compaction's own end
   await a.tick(3, 90 * MIN);
   assert.equal(a.sent.length, 1);
+  await a.tick(null, 90.5 * MIN);
   await a.tick(4, 91 * MIN);
+  await a.tick(4, 95.5 * MIN);
   await a.tick(4, 96 * MIN);
   assert.equal(a.sent.length, 2);
 });
@@ -65,7 +67,7 @@ test("counts the answer an agent was on when it started", async () => {
 
 test("not within the sweet spot, nor for what finished while it was off", async () => {
   const a = agent();
-  await a.tick(1, 0);
+  await a.tick(null, 0);
   await a.tick(2, MIN);
   await a.tick(2, 20 * MIN, { due: false });
   await a.tick(2, 21 * MIN, { minutes: 0 });
@@ -75,7 +77,7 @@ test("not within the sweet spot, nor for what finished while it was off", async 
 
 test("a draft stays, and is tried only once", async () => {
   const a = agent({ draft: "half a thought" });
-  await a.tick(1, 0);
+  await a.tick(null, 0);
   await a.tick(2, MIN);
   for (let at = 6; at < 30; at += 0.5) await a.tick(2, at * MIN);
   assert.equal(a.draft, "half a thought");
@@ -88,7 +90,7 @@ test("a draft stays, and is tried only once", async () => {
 
 test("leaves the input alone while someone types", async () => {
   const a = agent();
-  await a.tick(1, 0);
+  await a.tick(null, 0);
   await a.tick(2, MIN);
   for (let at = 6; at < 12; at += 0.5) { a.draft += "x"; await a.tick(2, at * MIN); }
   assert.equal(a.keys, 0);
@@ -96,9 +98,41 @@ test("leaves the input alone while someone types", async () => {
 
 test("a hint in an empty input doesn't stop it", async () => {
   const a = agent({ hint: "Try \"fix the tests\"" });
-  await a.tick(1, 0);
+  await a.tick(null, 0);
   await a.tick(2, MIN);
+  await a.tick(2, 5.5 * MIN);
   await a.tick(2, 6 * MIN);
-  await a.tick(2, 6.5 * MIN);
   assert.deepEqual(a.sent, ["/compact"]);
+});
+
+test("typing after an answer doesn't start the wait again", async () => {
+  const a = agent({ hint: "Ask Codex to do anything" });
+  await a.tick(null, 0);
+  for (let at = 1; at < 6; at += 0.25) await a.tick(at < 3 ? 1 : 2, at * MIN); // a key at 3
+  assert.deepEqual(a.sent, []);
+  await a.tick(2, 6 * MIN);
+  assert.deepEqual(a.sent, ["/compact"]);
+});
+
+test("counts the answer to a message queued during its compaction", async () => {
+  const a = agent();
+  await a.tick(null, 0);
+  await a.tick(1, MIN);
+  await a.tick(1, 6 * MIN);
+  await a.tick(null, 6.1 * MIN);
+  await a.tick(null, 7 * MIN, { due: false }); // compacted, on the queued message
+  await a.tick(null, 9 * MIN);
+  await a.tick(2, 10 * MIN);
+  await a.tick(2, 15 * MIN);
+  assert.equal(a.sent.length, 2);
+});
+
+test("doesn't compact again when compacting wasn't enough", async () => {
+  const a = agent();
+  await a.tick(null, 0);
+  await a.tick(1, MIN);
+  await a.tick(1, 6 * MIN);
+  await a.tick(null, 6.1 * MIN);
+  for (let at = 7; at < 30; at++) await a.tick(2, at * MIN);
+  assert.equal(a.sent.length, 1);
 });
