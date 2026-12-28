@@ -11,8 +11,9 @@ import { exec, readTextFile, home, appHome, theme, checking, props, shared, setS
 // - Antigravity: ~/.cache/herdr-limits/agy.json, written by agy-statusline.sh
 //   from the quota agy hands its status line; it moves only while agy runs.
 // Accounts: besides ~/.claude and ~/.codex, every ~/.claude-<name> and
-// ~/.codex-<name> folder (CLAUDE_CONFIG_DIR / CODEX_HOME) is read too. The bar
-// shows one account per provider; click the provider name to pick another.
+// ~/.codex-<name> folder (CLAUDE_CONFIG_DIR / CODEX_HOME) is read too.
+// The bar shows only the focused agent's provider, on one account; click it for
+// every provider and account, and to pick another account.
 
 const FILES_MS = 60_000;
 
@@ -20,6 +21,7 @@ const FILES_MS = 60_000;
 // status block beside it gets the rest and an account's name is never cut off.
 const BLOCK = "limits";
 const PAD = 14; // the root's px
+const MENU_CLOSED = "limits.menu.closed"; // shared: when the menu last closed
 const CLAUDE_MS = 5 * 60_000;
 
 // One line per Codex home: "<home>\t<event>". Newest rollouts first; the
@@ -53,6 +55,9 @@ function look(t, accounts, kind, short) {
 }
 
 const ICONS = { Claude: "icons/claude.svg", Codex: "icons/codex.svg", Antigravity: "icons/antigravity.svg" };
+
+// Herdr's app name of each agent -> its provider here, in the menu's order.
+const KINDS = { "claude-code": "claude", antigravity: "agy", codex: "codex" };
 
 const AGY_POOLS = { gemini: "Gemini", "gemini-argon-wtu": "Argon" };
 const AGY_HIDDEN = new Set(["3p"]); // third-party models, which I don't use
@@ -124,9 +129,8 @@ function windowTip(w, now) {
 }
 
 // One gauge per window (an account's 5h and 7d, a model's own 7d): the time
-// until it resets, how full it is, and a tooltip naming it. `id` keeps element
-// ids unique per row.
-function gauges(t, provider, id) {
+// until it resets, how full it is, and a tooltip naming it.
+function gauges(t, provider) {
   const now = Date.now() / 1000;
   const age = provider.at ? ` — as of ${duration(now - provider.at)} ago` : "";
   return provider.pools.flatMap((pool, i) => pool.windows
@@ -136,7 +140,7 @@ function gauges(t, provider, id) {
       const color = tone(t, used);
       const tip = `${[provider.name, pool.name].filter(Boolean).join(" ")}: ${windowTip(w, now)}${age}`;
       const label = [pool.name, resetsIn(w, now) ?? w.period].filter(Boolean).join(" ");
-      return h_flex().id(`${id}-${i}-${j}`).gap(5).items_center().tooltip(tip)
+      return h_flex().id(`gauge-${i}-${j}`).gap(5).items_center().tooltip(tip)
         .child(div().text_color(t.dim).child(label))
         .child(div().w(26).h(4).rounded(2).bg(t.border)
           .child(div().w(Math.max(1, Math.min(26, (26 * used) / 100))).h(4).rounded(2).bg(color)))
@@ -144,10 +148,58 @@ function gauges(t, provider, id) {
     }));
 }
 
-// How many gauges a reading draws, to size the account menu.
+// How much of a window has gone by (0-1): where an even pace would be. Null when
+// its length or its reset isn't known.
+function gone(w, now) {
+  const m = /^(\d+)([hd])$/.exec(w.period);
+  if (!m || w.resetsAt == null || w.resetsAt <= now) return null;
+  const length = Number(m[1]) * (m[2] === "d" ? 86400 : 3600);
+  return Math.min(1, Math.max(0, 1 - (w.resetsAt - now) / length));
+}
+
+// The menu's gauges, one per row, with more detail than the bar's: the window's
+// name, how full it is with a tick where an even pace would be, and when it resets.
+const TRACK = 110, ROW = 20; // px: the track's width, a row's height
+const ACCOUNT = 32; // px: an account in the menu, without its rows
+function menuGauges(t, provider) {
+  const now = Date.now() / 1000;
+  return provider.pools.flatMap((pool) => pool.windows
+    .filter((w) => typeof w?.used === "number")
+    .map((w) => {
+      const used = usedNow(w, now), pace = gone(w, now), reset = resetsIn(w, now);
+      const color = used >= 50 ? tone(t, used) : t.done;
+      return h_flex().h(ROW).gap(8).items_center()
+        .child(div().w(78).flex_none().truncate().text_color(t.muted).child([pool.name, w.period].filter(Boolean).join(" ")))
+        .child(div().w(TRACK).h(4).flex_none().relative().rounded(2).bg(t.border)
+          .child(div().w(Math.max(1, Math.min(TRACK, (TRACK * used) / 100))).h(4).rounded(2).bg(color))
+          .when(pace != null, (el) => el.child(div().absolute().top(-3).h(10).w(2).rounded(1).bg(t.foreground)
+            .left(Math.min(TRACK - 2, TRACK * pace)))))
+        .child(div().w(34).flex_none().text_right().text_color(color).child(`${Math.round(used)}%`))
+        .child(div().flex_1())
+        .when(reset != null, (el) => el.child(h_flex().gap(4).items_center()
+          .when(reset !== "reset", (row) => row.child(div().text_color(t.dim).child("resets")))
+          .child(div().text_color(t.foreground).child(reset))));
+    }));
+}
+
+// How many gauges a reading draws, to size the menu.
 const windowCount = (provider) => provider.pools.reduce((n, p) => n + p.windows.filter((w) => typeof w?.used === "number").length, 0);
 
+// Past this age the menu says how old a reading is: Codex's and Antigravity's only
+// move while they run on this computer.
+const OLD_S = 15 * 60;
+function ageLabel(provider) {
+  const age = provider.at ? Date.now() / 1000 - provider.at : 0;
+  return age < OLD_S ? null : `${duration(age).split(" ")[0]} ago`;
+}
+
 const planLabel = (plan) => (plan ? plan[0].toUpperCase() + plan.slice(1) : null);
+
+// The focused pane's provider, or null when it isn't an agent with limits.
+function focusedKind() {
+  const pane = focused()?.pane;
+  return KINDS[pane && panes().find((p) => p.pane === pane)?.app] ?? null;
+}
 
 // The account shown for a provider ("" = default home); every view sees it.
 const shownKey = (kind) => shared(`limits.account.${kind}`) ?? "";
@@ -271,80 +323,102 @@ export default class Limits extends View {
     });
   }
 
+  // A provider's accounts with a reading: [{ key, label, color, named, provider }].
+  accountsOf(t, kind) {
+    const agy = this.providers.agy;
+    const readings = kind === "agy" ? new Map(agy ? [["", agy]] : []) : this.providers[kind];
+    return [...readings.keys()].sort().map((key) => {
+      const short = accountName(key);
+      const { name, color } = look(t, this.accounts, kind, short);
+      return { key, label: name, color: color ?? t.muted, named: Boolean(this.accounts?.[kind]?.[short]), provider: readings.get(key) };
+    });
+  }
+
   render() {
     const t = theme();
     const menu = props()?.menu;
     if (menu) return this.accountMenu(t, menu);
 
-    const group = (provider, header, id) => {
-      const row = gauges(t, provider, id);
-      return row.length ? h_flex().gap(9).items_center().child(header).children(row) : null;
-    };
-    // The provider's logo from Herdr's icons (the pane bar's), else its name.
-    const name = (provider) => ICONS[provider.name] ? image(ICONS[provider.name]).w(14).h(14).flex_none()
-      : div().text_color(t.muted).child(provider.name);
-    // A provider with one account: its name, then the account's badge and name if accounts.json names it.
-    const named = (provider, kind, key) => {
-      if (!this.accounts?.[kind]?.[accountName(key)]) return name(provider);
-      const a = look(t, this.accounts, kind, accountName(key));
-      return h_flex().gap(4).items_center().child(name(provider))
-        .child(Limits.pill(t, a.name, a.color ?? t.muted));
-    };
+    const groups = Object.values(KINDS).map((kind) => {
+      const accounts = this.accountsOf(t, kind);
+      return { kind, accounts, shown: accounts.find((a) => a.key === shownKey(kind)) ?? accounts[0] };
+    }).filter((g) => g.shown);
+    // In a pane without limits (a shell), the last agent's stay.
+    this.kind = focusedKind() ?? this.kind ?? groups[0]?.kind;
+    const group = groups.find((g) => g.kind === this.kind);
 
-    // One account per provider; with several, the name opens a menu to pick one.
-    const accountGroup = (kind) => {
-      const keys = [...this.providers[kind].keys()].sort();
-      if (!keys.length) return null;
-      const key = keys.includes(shownKey(kind)) ? shownKey(kind) : keys[0];
-      const provider = this.providers[kind].get(key);
-      if (keys.length === 1) return group(provider, named(provider, kind, key), kind);
-      const accounts = keys.map((k) => {
-        const { name, color } = look(t, this.accounts, kind, accountName(k));
-        return { key: k, label: name, color: color ?? t.muted, provider: this.providers[kind].get(k) };
-      });
-      const shown = accounts.find((a) => a.key === key);
-      const header = h_flex().id(`account-${kind}`).gap(4).px(4).rounded(5).items_center().cursor_pointer()
-        .hover((el) => el.bg(t.hover))
-        .tooltip(`${provider.name}: ${keys.length} accounts`)
-        .on_click(() => openOverlay({
-          mod: "shepherdr-limits", kind: "popup", height: 40 + accounts.length * 52,
-          width: Math.max(340, 60 + 150 * Math.max(...accounts.map((a) => windowCount(a.provider)))),
-          props: { menu: { kind, current: key, accounts } },
-        }))
-        .child(name(provider))
-        .child(Limits.pill(t, shown.label, shown.color))
+    const content = h_flex().id("content").flex_none().gap(9).items_center()
+      .on_size_change((size) => this.fit(size.width));
+    if (group) {
+      const { accounts, shown } = group;
+      content.child(h_flex().gap(4).items_center()
+        .child(image(ICONS[shown.provider.name]).w(14).h(14).flex_none())
+        // Its account, when there are several or accounts.json names it.
+        .when(accounts.length > 1 || shown.named, (el) => el.child(Limits.pill(t, shown.label, shown.color))))
+        .children(gauges(t, shown.provider));
+    } else {
+      content.child(div().text_color(t.dim).child("no limits yet"));
+    }
+    if (groups.length) {
+      content.px(6).h(20).rounded(5).cursor_pointer().hover((el) => el.bg(t.hover))
+        .on_mouse_down("left", (event) => { this.press = { at: Date.now(), bounds: event.bounds }; })
+        .on_click(() => { if (!this.pressClosedMenu()) this.openMenu(groups); })
         .child(svg("mods/workspace-chrome/chevron-down.svg").size(11).text_color(t.dim));
-      return group(provider, header, kind);
-    };
-
-    const agy = this.providers.agy;
-    const groups = [accountGroup("claude"), agy && group(agy, named(agy, "agy", ""), "agy"), accountGroup("codex")].filter(Boolean);
+    }
     return h_flex().id("root").size_full().px(PAD).items_center().justify_end()
       .bg(t.chrome).border_t(1).border_color(t.border).text_size(11.8)
-      .child(h_flex().id("content").flex_none().gap(18).items_center()
-        .on_size_change((size) => this.fit(size.width))
-        .when(groups.length === 0, (el) => el.child(div().text_color(t.dim).child("no limits yet")))
-        .children(groups));
+      .child(content);
   }
 
-  // The popup the provider name opens: each account with its plan and gauges.
-  accountMenu(t, { kind, current, accounts }) {
+  // The menu notes when it closes, for pressClosedMenu.
+  async close() {
+    if (props()?.menu) setShared(MENU_CLOSED, Date.now());
+  }
+
+  // Whether the press of this click closed the open menu (Herdr closes a popup on
+  // any press outside it): then the click is done, and doesn't open it again. The
+  // 100 ms are for the menu closing just before the bar hears of the press.
+  pressClosedMenu() {
+    return this.press != null && (shared(MENU_CLOSED) ?? 0) >= this.press.at - 100;
+  }
+
+  // Opens the menu right above the bar, their right edges in line, so the bar
+  // stays in view.
+  openMenu(groups) {
+    const accounts = groups.flatMap((g) => g.accounts);
+    const windows = accounts.reduce((n, a) => n + windowCount(a.provider), 0);
+    const width = 380, height = 10 + groups.length * 26 + accounts.length * ACCOUNT + windows * ROW;
+    const zoom = Number(settings().zoom) || 1, b = this.press?.bounds; // a click has no position itself
+    openOverlay({
+      mod: "shepherdr-limits", kind: "popup", width, height,
+      at: b ? { x: b.x + b.width - width * zoom, y: b.y - height * zoom - 10 } : "pointer",
+      props: { menu: groups.map((g) => ({ kind: g.kind, current: g.shown.key, accounts: g.accounts })) },
+    });
+  }
+
+  // The popup the bar opens: every provider's accounts, each with its plan and
+  // gauges. With several accounts, a click picks the one the bar shows.
+  accountMenu(t, groups) {
     return v_flex().w_full().p(5).bg(t.popover).text_size(11.8)
-      .child(div().px(8).pt(4).pb(6).text_size(11).text_color(t.dim).child(`${accounts[0].provider.name} accounts`))
-      .children(accounts.map(({ key, label, color, provider }) => v_flex()
-        .id(`pick-${key || "main"}`).h(48).px(8).gap(4).justify_center().rounded(7).cursor_pointer()
-        .when(key === current, (el) => el.bg(t.selected))
-        .hover((el) => el.bg(t.hover))
-        .on_click(() => {
-          setShared(`limits.account.${kind}`, key);
-          closeOverlay(props().overlay);
-        })
-        .child(h_flex().gap(6).items_center()
-          .child(Limits.badge(t, label, color))
-          .child(div().text_size(12.8).text_color(t.foreground).child(label))
-          .when(Boolean(provider.plan), (el) => el.child(div().text_color(t.dim).child(planLabel(provider.plan))))
-          .child(div().flex_1())
-          .when(key === current, (el) => el.child(svg("mods/workspace-chrome/check.svg").size(13).text_color(t.foreground))))
-        .child(h_flex().gap(12).items_center().children(gauges(t, provider, `menu-${key || "main"}`)))));
+      .children(groups.map(({ kind, current, accounts }) => v_flex()
+        .child(h_flex().h(26).px(8).gap(6).items_center().text_size(11).text_color(t.dim)
+          .child(image(ICONS[accounts[0].provider.name]).w(13).h(13).flex_none())
+          .child(accounts[0].provider.name))
+        .children(accounts.map(({ key, label, color, provider }) => v_flex()
+          .id(`pick-${kind}-${key || "main"}`).h(ACCOUNT + windowCount(provider) * ROW).px(8).gap(4).justify_center().rounded(7)
+          .when(accounts.length > 1, (el) => el.cursor_pointer().hover((h) => h.bg(t.hover))
+            .when(key === current, (sel) => sel.bg(t.selected))
+            .on_click(() => {
+              setShared(`limits.account.${kind}`, key);
+              closeOverlay(props().overlay);
+            }))
+          .child(h_flex().gap(6).items_center()
+            .child(Limits.badge(t, label, color))
+            .child(div().text_size(12.8).text_color(t.foreground).child(label))
+            .when(Boolean(provider.plan), (el) => el.child(div().text_color(t.dim).child(planLabel(provider.plan))))
+            .child(div().flex_1())
+            .when(ageLabel(provider) != null, (el) => el.child(div().text_color(t.dim).child(ageLabel(provider))))
+            .when(accounts.length > 1 && key === current, (el) => el.child(svg("mods/workspace-chrome/check.svg").size(13).text_color(t.foreground))))
+          .child(v_flex().children(menuGauges(t, provider)))))));
   }
 }

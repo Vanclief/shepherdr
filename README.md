@@ -14,7 +14,7 @@ agents at once.
 | [`shepherdr-spotify`](#shepherdr-spotify) | side panel | Build playlists as moods: pick one, find songs like it, add or remove each with one click. A compact player on top (play/pause/skip, volume, where it plays). Agents can play, search and make playlists through [`shepherdr-mcp`](#shepherdr-mcp). |
 | [`shepherdr-browsers`](#shepherdr-browsers) | side panel | The [browser-harness](https://github.com/browser-use/browser-harness) daemons running on this computer: which have a browser, the page each is on, and which are up with no browser left. Stop any of them with one click. |
 | [`shepherdr-tabs`](#shepherdr-tabs) | tab bar | Herdr's tab bar with a **Panels** menu (PRs, Usage, Spotify, Browsers) next to Files and Changes. |
-| [`shepherdr-limits`](#shepherdr-limits) | status bar | Plan limits for Claude Code, Antigravity and Codex: bars that turn yellow, orange and red, and the time until each window resets. With several accounts, click the provider to pick which one it shows. |
+| [`shepherdr-limits`](#shepherdr-limits) | status bar | Plan limits for Claude Code, Antigravity and Codex: bars that turn yellow, orange and red, and the time until each window resets. Shows the focused agent's; click for every provider and account. |
 | [`shepherdr-status`](#shepherdr-status) | status bar | The machine the shown space is on, with its CPU, RAM, GPU and disk use (macOS or Linux, nothing to install there), a cup that keeps this computer awake, the branch, and how many agents need you. |
 | [`shepherdr-toast`](#shepherdr-toast) | notifications | Notifications that lead with the conversation's title, then the machine and space, then the agent. |
 | `shepherdr-agents` | sidebar | Herdr's Agents panel, in grouped or priority views. |
@@ -253,6 +253,11 @@ is remembered per space. Being a copy, it doesn't get Herdr's later changes to
 the tab bar.
 
 ### shepherdr-limits
+
+The bar shows the limits of the focused pane's agent (in a pane without one, the
+last agent's). Click it to see every provider and account and, where a provider
+has several accounts, to pick the one the bar shows. A reading older than 15
+minutes says how old it is.
 
 With several Claude accounts, the bar follows the focused pane: focus a Claude
 Code pane and it shows that pane's account (this needs the status line line
