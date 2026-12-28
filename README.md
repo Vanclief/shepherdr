@@ -281,11 +281,31 @@ Claude pane.
 The pane bar, with the agent's model, effort (green for low up to red for
 max) and context left on the right, plus the account for Claude Code. It works
 for Claude Code, Antigravity, pi and Codex, here or on another machine. The %
-is the window left, as Claude Code shows it. Its color is how well the model still reads that much:
-models read long contexts worse well before their window is full (see RULER,
-NoLiMa and Chroma's "Context Rot"), so it turns yellow at 100k tokens, orange
-at 150k and red at 200k, whatever the window. A small window also turns at
-half, three quarters and 90% used.
+is the context left before the agent compacts the conversation, and the tokens
+beside it are those used and those that fit until then (`142k / 367k`). It is
+green in the model's sweet spot, yellow past it, orange at three quarters of the
+way to compacting and red at 90%. Both tables are in
+[`context.js`](panes/shepherdr-pane/context.js):
+
+| Models | Sweet spot (estimate) | Closest model tested |
+| --- | --- | --- |
+| GPT (Codex) | 128k | GPT-5.6 Sol kept 80% of its score at 128k |
+| Claude | 100k | Claude Opus 4.8 kept 80% at 64k, 73% at 96k, 67% at 128k |
+| Gemini | 64k | Gemini 3.5 Flash kept 78% at 32k, 73% at 64k, 58% at 128k |
+
+No vendor publishes quality by context length for the current models, so the
+sweet spots are estimates from older ones: the state tracking scores of
+[LEAPS](https://arxiv.org/abs/2610.25919), compared with each model's score at 8k.
+
+| Agent | Compacts at | Source |
+| --- | --- | --- |
+| Codex | `model_auto_compact_token_limit` | its `config.toml`; the window when it isn't set |
+| Claude Code | 367k | [its docs](https://code.claude.com/docs/en/model-config), for `auto` on models with a 1M window |
+| Antigravity | 512k | [measured by users](https://github.com/google-antigravity/antigravity-cli/issues/1812); Google sets it on its servers and can change it |
+| pi | the window | |
+
+A Claude Code window set with `/autocompact`, or `AGY_CLI_AUTO_COMPACT_OVERRIDE`
+for Antigravity, isn't seen.
 
 Claude Code, Antigravity and pi write `~/.cache/herdr-agents/<terminal>.json`
 on the machine they run on. The bar reads Codex's own log directly.
@@ -320,7 +340,8 @@ on each machine with agents (Herdr's app needn't be there).
   subagents and hides the indicator unless one conversation remains.
 
   The percentage follows [Codex's calculation](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/protocol/src/protocol.rs#L2627-L2667).
-  It excludes a 12,000-token baseline from both usage and capacity. The token
+  It excludes a 12,000-token baseline from both usage and capacity, which here
+  is the tokens where Codex compacts. The token
   count beside it includes that baseline.
 
 A pane shows its line after the agent's next reply there.

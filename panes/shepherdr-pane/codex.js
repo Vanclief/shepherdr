@@ -1,5 +1,6 @@
-// Match TokenUsage::percent_of_context_window_remaining in Codex. The label
-// beside the percentage still shows the raw count, including the baseline.
+// Match TokenUsage::percent_of_context_window_remaining in Codex, against the
+// tokens where it compacts. The label beside the percentage still shows the raw
+// count, including the baseline.
 export function codexLeft(tokens, window) {
   const baseline = 12_000;
   if (window <= baseline) return 0;
@@ -270,6 +271,9 @@ export class CodexSession {
             const cache = JSON.parse(await this.readTextFile(home + "/models_cache.json", { on: this.on }));
             next.model = cache?.models?.find(m => m.slug === turn.model)?.display_name || turn.model;
           } catch {} // A model slug is enough when the cache is unavailable.
+          const config = await this.readTextFile(home + "/config.toml", { on: this.on }).catch(() => null);
+          const limit = config?.match(/^model_auto_compact_token_limit\s*=\s*([\d_]+)/m)?.[1];
+          next.compactAt = limit ? Number(limit.replaceAll("_", "")) : null;
         }
       }
       next.effort = turn.effort;

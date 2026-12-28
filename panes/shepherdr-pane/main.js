@@ -12,6 +12,7 @@ import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { panes, props, run, theme, home, appHome, layout, readTextFile, watchFolder, checking, exec, hc } from "herdr";
 import { CodexSession, codexLeft } from "./codex.js";
+import { contextLevel, contextLimit } from "./context.js";
 
 // Match the first visible tab frame, including the active child of a stack.
 function paneFrame(node) {
@@ -57,18 +58,9 @@ const GREEN = "#4ec27a", YELLOW = "#e8c547", ORANGE = "#f2903d", RED = "#f05252"
 // More effort, redder.
 const EFFORT = { low: GREEN, medium: YELLOW, high: ORANGE, xhigh: "#f26a45", max: RED };
 
-// The % is the window left, as Claude Code shows it. The color is how well the
-// model still reads that much: models read long contexts worse well before the
-// window is full (RULER, NoLiMa, Chroma's "Context Rot"). Most hold up to about
-// 100k tokens and are clearly worse past 200k, so it turns yellow at 100k,
-// orange at 150k and red at 200k tokens, whatever the window. A small window
-// also turns at half, three quarters and 90% used.
-const STEPS = [100_000, 150_000, 200_000];
-function contextTone(tokens, window) {
-  const share = window ? tokens / window : 0;
-  const level = Math.max(STEPS.filter((n) => tokens >= n).length, [0.5, 0.75, 0.9].filter((n) => share >= n).length);
-  return [GREEN, YELLOW, ORANGE, RED][level];
-}
+// The % is the context left before the agent compacts the conversation. Green is
+// the model's sweet spot, yellow past it, orange and red close to compacting.
+const CONTEXT_TONES = [GREEN, YELLOW, ORANGE, RED];
 
 const AGENTS = ["claude-code", "antigravity", "pi", "codex"];
 const fmt = (n) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
@@ -152,14 +144,15 @@ export default class Pane extends View {
   }
 
   // Model, effort, the context left (a bar that empties, the % and the tokens
-  // used), then the account.
+  // used of those that fit before it compacts), then the account.
   info(t, p) {
     const c = this.agentInfo;
     if (!c || p.app !== this.owner.app || p.terminal !== this.owner.terminal) return null;
     const tokens = typeof c.tokens === "number" ? c.tokens : null;
-    const left = tokens == null || !c.window ? null
-      : this.owner.codex ? codexLeft(tokens, c.window) : Math.max(0, Math.round(100 * (1 - tokens / c.window)));
-    const color = left == null ? null : contextTone(tokens, c.window);
+    const limit = c.window ? contextLimit(p.app, c) : null;
+    const left = tokens == null || !limit ? null
+      : this.owner.codex ? codexLeft(tokens, limit) : Math.max(0, Math.round(100 * (1 - tokens / limit)));
+    const color = left == null ? null : CONTEXT_TONES[contextLevel(c.model, tokens, limit)];
     const account = c.account == null ? null : look(t, this.accounts, "claude", accountName(c.account));
     const tint = account?.color ?? t.ansi3 ?? t.accent;
     return h_flex().flex_none().gap(10).items_center()
@@ -170,7 +163,7 @@ export default class Pane extends View {
         .child(div().w(44).h(5).rounded(3).bg(t.border)
           .child(div().h_full().rounded(3).bg(color).w(`${Math.max(4, left)}%`)))
         .child(div().text_color(color).child(`${left}%`))
-        .child(div().text_color(t.dim).child(`context · ${fmt(tokens)}`))))
+        .child(div().text_color(t.dim).child(`context · ${fmt(tokens)} / ${fmt(limit)}`))))
       .when(Boolean(account), (el) => el.child(div().px(7).h(18).flex().items_center().rounded(9).bg(`${tint}26`)
         .text_size(11).text_color(tint).child(account.name)));
   }

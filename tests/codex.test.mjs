@@ -32,7 +32,8 @@ function fixture(t, terminal = "machine/t1") {
       return { code: status, stdout };
     },
     readTextFile: async path => path === join(home, "models_cache.json")
-      ? JSON.stringify({ models: [{ slug: "model", display_name: "Model" }] }) : null,
+      ? JSON.stringify({ models: [{ slug: "model", display_name: "Model" }] })
+      : path === join(home, "config.toml") ? f.config ?? null : null,
     watchFolder() {
       f.watches++;
       if (f.failWatch) throw new Error("watch limit");
@@ -172,6 +173,19 @@ test("only rollout records can change the model or usage, even with nested MCP r
   }
   appendFileSync(f.path, stamped(line("compacted", {})));
   assert.equal((await f.read()).tokens, null);
+});
+
+test("reads where Codex compacts from its config", async t => {
+  for (const [config, compactAt] of [
+    ['model = "m"\nmodel_auto_compact_token_limit = 233_000\n', 233_000],
+    ["# model_auto_compact_token_limit = 1\n", null],
+    [undefined, null],
+  ]) {
+    const f = fixture(t);
+    f.config = config;
+    writeFileSync(f.path, turn + usage(42_000));
+    assert.equal((await f.read()).compactAt, compactAt);
+  }
 });
 
 test("failed or short reads discard cached usage and retry from the beginning", async t => {
