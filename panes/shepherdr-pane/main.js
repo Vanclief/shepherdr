@@ -58,9 +58,11 @@ const GREEN = "#4ec27a", YELLOW = "#e8c547", ORANGE = "#f2903d", RED = "#f05252"
 // More effort, redder.
 const EFFORT = { low: GREEN, medium: YELLOW, high: ORANGE, xhigh: "#f26a45", max: RED };
 
-// The % is the context left before the agent compacts the conversation. Green is
-// the model's sweet spot, yellow past it, orange and red close to compacting.
+// The % is the window left, and the line on the bar is where the agent compacts
+// the conversation. Green is the model's sweet spot, yellow past it, orange and
+// red close to compacting.
 const CONTEXT_TONES = [GREEN, YELLOW, ORANGE, RED];
+const TRACK = 44;
 
 const AGENTS = ["claude-code", "antigravity", "pi", "codex"];
 const fmt = (n) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
@@ -143,15 +145,15 @@ export default class Pane extends View {
       .child(svg(`mods/shepherdr-pane/${icon}.svg`).size(14));
   }
 
-  // Model, effort, the context left (a bar that empties, the % and the tokens
-  // used of those that fit before it compacts), then the account.
+  // Model, effort, the context left (a bar that empties, with a line where the
+  // agent compacts, the % and the tokens used), then the account.
   info(t, p) {
     const c = this.agentInfo;
     if (!c || p.app !== this.owner.app || p.terminal !== this.owner.terminal) return null;
     const tokens = typeof c.tokens === "number" ? c.tokens : null;
     const limit = c.window ? contextLimit(p.app, c) : null;
-    const left = tokens == null || !limit ? null
-      : this.owner.codex ? codexLeft(tokens, limit) : Math.max(0, Math.round(100 * (1 - tokens / limit)));
+    const leftAt = (n) => this.owner.codex ? codexLeft(n, c.window) : Math.max(0, Math.round(100 * (1 - n / c.window)));
+    const left = tokens == null || !limit ? null : leftAt(tokens);
     const color = left == null ? null : CONTEXT_TONES[contextLevel(c.model, tokens, limit)];
     const account = c.account == null ? null : look(t, this.accounts, "claude", accountName(c.account));
     const tint = account?.color ?? t.ansi3 ?? t.accent;
@@ -160,10 +162,12 @@ export default class Pane extends View {
       .when(Boolean(c.effort), (el) => el.child(div().px(6).h(18).flex().items_center().rounded(5)
         .bg(`${EFFORT[c.effort] ?? t.dim}26`).text_size(11).text_color(EFFORT[c.effort] ?? t.dim).child(c.effort)))
       .when(left != null, (el) => el.child(h_flex().gap(6).items_center()
-        .child(div().w(44).h(5).rounded(3).bg(t.border)
-          .child(div().h_full().rounded(3).bg(color).w(`${Math.max(4, left)}%`)))
+        .child(div().w(TRACK).h(5).relative().rounded(3).bg(t.border)
+          .child(div().h_full().rounded(3).bg(color).w(`${Math.max(4, left)}%`))
+          .when(limit < c.window, (bar) => bar.child(div().absolute().top(-3).h(11).w(2).rounded(1).bg(t.foreground)
+            .left(TRACK * leftAt(limit) / 100))))
         .child(div().text_color(color).child(`${left}%`))
-        .child(div().text_color(t.dim).child(`context · ${fmt(tokens)} / ${fmt(limit)}`))))
+        .child(div().text_color(t.dim).child(`context · ${fmt(tokens)}`))))
       .when(Boolean(account), (el) => el.child(div().px(7).h(18).flex().items_center().rounded(9).bg(`${tint}26`)
         .text_size(11).text_color(tint).child(account.name)));
   }

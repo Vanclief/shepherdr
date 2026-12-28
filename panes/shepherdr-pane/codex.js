@@ -1,6 +1,5 @@
-// Match TokenUsage::percent_of_context_window_remaining in Codex, against the
-// tokens where it compacts. The label beside the percentage still shows the raw
-// count, including the baseline.
+// Match TokenUsage::percent_of_context_window_remaining in Codex. The label
+// beside the percentage still shows the raw count, including the baseline.
 export function codexLeft(tokens, window) {
   const baseline = 12_000;
   if (window <= baseline) return 0;
