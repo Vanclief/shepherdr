@@ -31,10 +31,12 @@ export const sweetSpot = (model) => SWEET_SPOTS.find(([name]) => name.test(model
 // smaller or the agent's limit isn't known.
 export const contextLimit = (app, { window, compactAt }) => Math.min(compactAt ?? COMPACTS_AT[app] ?? window, window);
 
-// 0 to 3: within the sweet spot, past it, and at three quarters and 90% of the
-// way to compacting.
+// How urgent it is to compact, 0 to 3: within the sweet spot, past it, at one and
+// a half times and at twice it. Also 3 when the agent is about to compact by
+// itself, at 90% of the way. The steps are a judgment, not a benchmark.
 export function contextLevel(model, tokens, limit) {
-  if (tokens >= limit * 0.9) return 3;
-  if (tokens >= limit * 0.75) return 2;
-  return tokens >= sweetSpot(model) ? 1 : 0;
+  const past = tokens / sweetSpot(model);
+  if (past >= 2 || tokens >= limit * 0.9) return 3;
+  if (past >= 1.5) return 2;
+  return past >= 1 ? 1 : 0;
 }

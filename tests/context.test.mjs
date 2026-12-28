@@ -19,10 +19,11 @@ test("the sweet spot goes by the model's name", () => {
   assert.equal(sweetSpot(undefined), 100_000);
 });
 
-test("the level turns at the sweet spot, then close to compacting", () => {
+test("the level goes by how far past the sweet spot, or by a near compaction", () => {
   const levels = (model, limit, tokens) => tokens.map((n) => contextLevel(model, n, limit));
-  assert.deepEqual(levels("GPT-6.3-Astra", 233_000, [127_999, 128_000, 174_750, 209_700, 300_000]), [0, 1, 2, 3, 3]);
-  assert.deepEqual(levels("Opus 5.6", 367_000, [99_999, 100_000, 275_250, 330_300]), [0, 1, 2, 3]);
+  assert.deepEqual(levels("GPT-6.3-Astra", 233_000, [127_999, 128_000, 192_000, 209_700, 300_000]), [0, 1, 2, 3, 3]);
+  assert.deepEqual(levels("Opus 5.6", 367_000, [99_999, 100_000, 150_000, 199_999, 200_000]), [0, 1, 2, 2, 3]);
+  assert.deepEqual(levels("Gemini Neon", 512_000, [63_999, 64_000, 96_000, 128_000]), [0, 1, 2, 3]);
   // A window smaller than the sweet spot still turns before it's full.
-  assert.deepEqual(levels("small", 32_000, [20_000, 24_000, 28_800]), [0, 2, 3]);
+  assert.deepEqual(levels("small", 32_000, [28_799, 28_800]), [0, 3]);
 });

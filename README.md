@@ -282,9 +282,10 @@ The pane bar, with the agent's model, effort (green for low up to red for
 max) and context left on the right, plus the account for Claude Code. It works
 for Claude Code, Antigravity, pi and Codex, here or on another machine. The %
 is the window left, and the bar empties with it. The small line on the bar is
-where the agent compacts the conversation. The color is green in the model's
-sweet spot, yellow past it, orange at three quarters of the way to compacting
-and red at 90%. Both tables are in
+where the agent compacts the conversation. The color is how urgent it
+is to compact: green in the model's sweet spot, yellow past it, orange at one
+and a half times and red at twice it, or when the agent is about to compact by
+itself (90% of the way). Those steps are a judgment, not a benchmark. Both tables are in
 [`context.js`](panes/shepherdr-pane/context.js):
 
 | Models | Sweet spot (estimate) | Closest model tested |

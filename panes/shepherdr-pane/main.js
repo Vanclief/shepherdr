@@ -59,8 +59,8 @@ const GREEN = "#4ec27a", YELLOW = "#e8c547", ORANGE = "#f2903d", RED = "#f05252"
 const EFFORT = { low: GREEN, medium: YELLOW, high: ORANGE, xhigh: "#f26a45", max: RED };
 
 // The % is the window left, and the line on the bar is where the agent compacts
-// the conversation. Green is the model's sweet spot, yellow past it, orange and
-// red close to compacting.
+// the conversation. The color is how urgent it is to compact, by how far past
+// the model's sweet spot it is.
 const CONTEXT_TONES = [GREEN, YELLOW, ORANGE, RED];
 const TRACK = 44;
 
