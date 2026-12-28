@@ -232,6 +232,7 @@ export default class Limits extends View {
           const r = await exec(`${appHome()}/mods/shepherdr-limits/claude-usage.sh`, dir ? [dir] : [], { timeout: 40_000 });
           const claude = r.code === 0 ? parseClaude(r.stdout.trim()) : null;
           if (claude) this.providers.claude.set(dir, claude); // keep the last good answer on failure
+          else console.log(`limits: claude ${accountName(dir)}: no limits read (exit ${r.code}) ${r.stderr.trim()}`);
           this.publish();
         } catch (e) {
           console.log(`limits: claude ${accountName(dir)}: ${e}`);

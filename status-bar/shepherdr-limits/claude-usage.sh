@@ -6,6 +6,13 @@
 # Usage: claude-usage.sh [config-dir]  (a config dir reads that account,
 # the way CLAUDE_CONFIG_DIR does; none reads the default ~/.claude account)
 if [ -n "${1:-}" ]; then export CLAUDE_CONFIG_DIR="$1"; else unset CLAUDE_CONFIG_DIR; fi
+# Herdr has the login shell's PATH, without what only an interactive shell adds
+# (nvm in .zshrc, where an npm-installed claude lives): ask that shell for its own.
+if ! command -v claude >/dev/null; then
+  PATH=$("${SHELL:-/bin/zsh}" -lic env </dev/null 2>/dev/null | sed -n 's/^PATH=//p' | tail -1):$PATH
+  export PATH
+  command -v claude >/dev/null || { echo "claude is not on the PATH" >&2; exit 127; }
+fi
 dir=$(mktemp -d) || exit 1
 pid=
 trap '[ -n "$pid" ] && kill "$pid" 2>/dev/null; rm -rf "$dir"' EXIT
