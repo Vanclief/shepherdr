@@ -1,11 +1,11 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { exec, spaces, agents, theme, checking, props, shared, setShared, openOverlay, closeOverlay } from "herdr";
+import { exec, spaces, machines, agents, theme, checking, props, shared, setShared, openOverlay, closeOverlay, settings } from "herdr";
 
-// Herdr's workspace-status, reworked: the machine the shown space is on, its
-// CPU, RAM, GPU and disk use (in the shepherdr-limits mod's bars), the branch, and how many
-// agents need you (only when some do). After the gauges, a cup that keeps this
-// computer awake (see below).
+// Herdr's workspace-status, reworked: the machine the shown space is on, a cup
+// that keeps that machine awake (see below), the machine's CPU, RAM, GPU and disk
+// use (in the shepherdr-limits mod's bars), the branch, and how many agents need
+// you (only when some do).
 // Other machines are read through herdr-core, so they need nothing installed.
 // macOS:
 // - CPU: busy share of all cores over one second (`top`).
@@ -46,29 +46,32 @@ diskFree=$(df -kP "$HOME" | awk 'NR == 2 { printf "%.0f", $4 * 1024 }')
 diskTotal=$(df -kP "$HOME" | awk 'NR == 2 { printf "%.0f", $2 * 1024 }')
 printf '{"cpu":%s,"gpu":%s,"used":%s,"total":%s,"diskFree":%s,"diskTotal":%s,"swap":"%s"}\\n' "\${cpu:-null}" "\${gpu:-null}" "\${used:-null}" "\${total:-null}" "\${diskFree:-null}" "\${diskTotal:-null}" "$swap"`;
 
-// Keep awake: always (On), while an agent on this computer is working (Agent),
-// or never (Off, the system's own sleep). It holds a 90-second lock and renews
-// it every minute, so if Herdr quits the computer sleeps again normally within
-// a minute and a half:
+// Keep awake, a mode per machine: always (On), while an agent there is working
+// (Agent), or never (Off, the system's own sleep). It holds a 90-second lock on
+// the machine and renews it every minute, so when the mode is turned off or Herdr
+// quits, the machine sleeps again normally within a minute and a half:
 // - macOS: `caffeinate -i` (idle sleep only: a closed MacBook lid still sleeps
 //   it, unless it's on power with an external display).
 // - Linux: `systemd-inhibit --what=idle:sleep`.
 const MODES = [
-  { id: "on", label: "On", about: "Keep this computer awake continuously", icon: "cup" },
+  { id: "on", label: "On", about: "Keep it awake continuously", icon: "cup" },
   { id: "agent", label: "Agent", about: "Stay awake while an agent is working", icon: "bot" },
   { id: "off", label: "Off", about: "Allow normal system sleep behavior", icon: "moon" },
 ];
 const YELLOW = "#e8c547";
 const LOCK_S = 90;
 const RENEW_MS = 60_000;
-// Starts a lock in the background and prints its pid.
-const LOCK = `if command -v caffeinate >/dev/null; then set -- caffeinate -i -t ${LOCK_S}
-else set -- systemd-inhibit --what=idle:sleep --who=Herdr --why="Keep awake" sleep ${LOCK_S}; fi
-"$@" </dev/null >/dev/null 2>&1 &
-echo $!`;
-const awakeMode = () => (MODES.some((m) => m.id === shared("awake.mode")) ? shared("awake.mode") : "off");
-// Agents working on this computer (other machines' panes are "machine/pane").
-const workingHere = () => agents().filter((a) => a.status === "working" && !a.pane.includes("/")).length;
+const MENU_CLOSED = "awake.menu.closed"; // shared: when the keep-awake menu last closed
+// Runs as long as the lock: herdr-core ends what a command leaves in the background.
+const LOCK = `if command -v caffeinate >/dev/null; then exec caffeinate -i -t ${LOCK_S}
+else exec systemd-inhibit --what=idle:sleep --who=Herdr --why="Keep awake" sleep ${LOCK_S}; fi`;
+// A machine is its name, or null for this computer.
+const awakeKey = (machine) => (machine ? `awake.mode.${machine}` : "awake.mode");
+const awakeMode = (machine) => (MODES.some((m) => m.id === shared(awakeKey(machine))) ? shared(awakeKey(machine)) : "off");
+// Agents working on a machine (other machines' panes are "machine/pane").
+const workingOn = (machine) => agents().filter((a) => a.status === "working"
+  && (machine ? a.pane.startsWith(`${machine}/`) : !a.pane.includes("/"))).length;
+const keepsAwake = (machine) => awakeMode(machine) === "on" || (awakeMode(machine) === "agent" && workingOn(machine) > 0);
 
 const gb = (bytes) => (bytes / 1024 ** 3).toFixed(1);
 const diskGb = (bytes) => Math.round(bytes / 1e9); // decimal, as Finder and disk makers count
@@ -77,7 +80,7 @@ const shownMachine = () => spaces().find((s) => s.active)?.machine ?? null;
 export default class Status extends View {
   init(_props, cx) {
     if (props()?.menu) return; // the keep-awake menu draws only itself
-    this.locks = []; // { pid, at } of the keep-awake locks we started, newest last
+    this.locks = new Map(); // machine -> when its newest keep-awake lock started
     if (!checking()) {
       cx.timer.every(2_000, (cx) => this.awake(cx));
       this.awake(cx);
@@ -115,63 +118,65 @@ export default class Status extends View {
     });
   }
 
-  // Holds or lets go of the keep-awake lock as the mode and the agents say.
+  // Starts or renews the keep-awake lock of every machine that should have one.
   awake(cx) {
-    const want = awakeMode() === "on" || (awakeMode() === "agent" && workingHere() > 0);
-    const last = this.locks.at(-1)?.at ?? 0;
-    if (want && Date.now() - last >= RENEW_MS) this.hold(cx);
-    else if (!want && this.locks.length) this.release();
-    if (want !== this.held) { this.held = want; cx.notify(); }
+    for (const { name, layout } of machines()) {
+      if (layout !== "ready" || !keepsAwake(name) || Date.now() - (this.locks.get(name) ?? 0) < RENEW_MS) continue;
+      this.locks.set(name, Date.now());
+      cx.spawn(async () => {
+        const r = await exec("/bin/sh", ["-c", LOCK], { on: name, timeout: (LOCK_S + 15) * 1000 })
+          .catch((e) => ({ code: -1, stderr: String(e) }));
+        if (r.code !== 0) console.log(`awake: ${name ?? "here"}: ${r.stderr}`);
+      });
+    }
   }
 
-  hold(cx) {
-    const at = Date.now();
-    this.locks.push({ pid: null, at });
-    cx.spawn(async () => {
-      const r = await exec("/bin/sh", ["-c", LOCK], { timeout: 5_000 }).catch((e) => ({ code: -1, stderr: String(e) }));
-      const pid = Number(r.stdout?.trim());
-      if (r.code !== 0 || !pid) { console.log(`awake: ${r.stderr}`); return; }
-      const lock = this.locks.find((l) => l.at === at);
-      if (lock) lock.pid = pid;
-      else exec("kill", [String(pid)]).catch(() => {}); // let go while it was starting
-    });
-  }
-
-  // Ends the locks that may still run (older ones have ended on their own).
-  release() {
-    const live = this.locks.filter((l) => l.pid && Date.now() - l.at < LOCK_S * 1000).map((l) => String(l.pid));
-    this.locks = [];
-    if (live.length) exec("kill", live).catch(() => {});
-  }
-
-  async close() {
-    if (this.locks?.length) this.release();
-  }
-
-  // The cup: the keep-awake mode, in a yellow pill while it keeps this computer awake.
-  cup(t) {
-    const m = awakeMode();
-    const n = workingHere();
-    const tip = m === "on" ? "Keeping this computer awake"
-      : m === "off" ? "This computer sleeps as usual"
-      : n ? `Keeping this computer awake while ${n === 1 ? "an agent works" : `${n} agents work`}`
-      : "Keeps this computer awake while an agent works (none is now)";
-    const on = this.held;
+  // The cup: the keep-awake mode, in a yellow pill while it keeps the machine awake.
+  cup(t, machine) {
+    const m = awakeMode(machine), n = workingOn(machine), on = keepsAwake(machine);
+    const name = machine ?? "this computer";
+    const tip = m === "on" ? `Keeping ${name} awake`
+      : m === "off" ? `Click to keep ${name} awake`
+      : n ? `Keeping ${name} awake while ${n === 1 ? "an agent works" : `${n} agents work`}`
+      : `Keeps ${name} awake while an agent works there (none is now)`;
     return h_flex().id("awake").gap(5).px(7).ml(-7).h(20).rounded(10).items_center().cursor_pointer()
       .when(on, (el) => el.bg(`${YELLOW}1f`)).text_color(on ? YELLOW : t.muted)
       .hover((el) => el.bg(on ? `${YELLOW}33` : t.hover))
       .tooltip(tip)
-      .on_click(() => openOverlay({ mod: "shepherdr-status", kind: "popup", width: 300, height: 206, props: { menu: true } }))
+      .on_mouse_down("left", (event) => { this.press = { at: Date.now(), bounds: event.bounds }; })
+      .on_click(() => { if (!this.pressClosedMenu()) this.openMenu(machine); })
       .child(svg("mods/shepherdr-status/cup.svg").size(13))
       .child(MODES.find((x) => x.id === m).label);
   }
 
+  // The menu notes when it closes, for pressClosedMenu.
+  async close() {
+    if (props()?.menu) setShared(MENU_CLOSED, Date.now());
+  }
+
+  // Whether the press of this click closed the open menu: then the click is done,
+  // and doesn't open it again (as in shepherdr-limits).
+  pressClosedMenu() {
+    return this.press != null && (shared(MENU_CLOSED) ?? 0) >= this.press.at - 100;
+  }
+
+  // Opens the menu right above the cup, so the bar stays in view.
+  openMenu(machine) {
+    const width = 300, height = 206;
+    const zoom = Number(settings().zoom) || 1, b = this.press?.bounds; // a click has no position itself
+    openOverlay({
+      mod: "shepherdr-status", kind: "popup", width, height,
+      at: b ? { x: b.x, y: b.y - height * zoom - 10 } : "pointer",
+      props: { menu: { machine } },
+    });
+  }
+
   // The keep-awake menu: each mode with its icon, the current one checked.
-  menu(t) {
-    const m = awakeMode();
+  menu(t, machine) {
+    const m = awakeMode(machine);
     return v_flex().size_full().p(6).gap(2).bg(t.popover)
       .child(h_flex().px(8).pt(4).pb(6).gap(6).items_center().text_size(11).font_medium().text_color(t.dim)
-        .child("Keep computer awake"))
+        .child(`Keep ${machine ?? "this computer"} awake`))
       .children(MODES.map((x) => {
         const current = x.id === m;
         const tint = x.id === "off" ? t.muted : YELLOW;
@@ -180,7 +185,7 @@ export default class Status extends View {
           .when(current, (el) => el.bg(t.selected))
           .hover((el) => el.bg(t.hover))
           .on_click(() => {
-            setShared("awake.mode", x.id);
+            setShared(awakeKey(machine), x.id);
             closeOverlay(props().overlay);
           })
           .child(div().size(30).flex_none().flex().items_center().justify_center().rounded(7)
@@ -195,7 +200,7 @@ export default class Status extends View {
 
   render() {
     const t = theme();
-    if (props()?.menu) return this.menu(t);
+    if (props()?.menu) return this.menu(t, props().menu.machine);
     const space = spaces().find((s) => s.active);
     const machine = space?.machine ?? null;
     const s = this.stats.get(machine ?? "")?.stats ?? null;
@@ -226,8 +231,8 @@ export default class Status extends View {
     const label = (icon, text) => h_flex().gap(6).items_center().child(svg(`mods/workspace-chrome/${icon}.svg`).size(13)).child(text);
     return h_flex().size_full().px(14).gap(16).items_center().bg(t.chrome).border_t(1).border_color(t.border).text_size(11.8).text_color(t.muted)
       .child(label(machine ? "server" : "monitor", machine ?? this.host))
+      .child(this.cup(t, machine))
       .child(h_flex().gap(14).items_center().children(gauges))
-      .child(this.cup(t))
       .when(Boolean(space?.branch), (el) => el.child(label("branch", space.branch)))
       .when(needs > 0, (el) => el.child(div().text_color(t.blocked).child(`${needs} ${needs === 1 ? "agent needs" : "agents need"} you`)));
   }

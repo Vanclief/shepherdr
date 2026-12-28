@@ -15,7 +15,7 @@ agents at once.
 | [`shepherdr-browsers`](#shepherdr-browsers) | side panel | The [browser-harness](https://github.com/browser-use/browser-harness) daemons running on this computer: which have a browser, the page each is on, and which are up with no browser left. Stop any of them with one click. |
 | [`shepherdr-tabs`](#shepherdr-tabs) | tab bar | Herdr's tab bar with a **Panels** menu (PRs, Usage, Spotify, Browsers) next to Files and Changes. |
 | [`shepherdr-limits`](#shepherdr-limits) | status bar | Plan limits for Claude Code, Antigravity and Codex: bars that turn yellow, orange and red, and the time until each window resets. Shows the focused agent's; click for every provider and account. |
-| [`shepherdr-status`](#shepherdr-status) | status bar | The machine the shown space is on, with its CPU, RAM, GPU and disk use (macOS or Linux, nothing to install there), a cup that keeps this computer awake, the branch, and how many agents need you. |
+| [`shepherdr-status`](#shepherdr-status) | status bar | The machine the shown space is on, with its CPU, RAM, GPU and disk use (macOS or Linux, nothing to install there), a cup that keeps it awake, the branch, and how many agents need you. |
 | [`shepherdr-toast`](#shepherdr-toast) | notifications | Notifications that lead with the conversation's title, then the machine and space, then the agent. |
 | `shepherdr-agents` | sidebar | Herdr's Agents panel, in grouped or priority views. |
 | `shepherdr-chrome` | sidebar | Herdr's sidebar header, saying Shepherdr. |
@@ -327,12 +327,13 @@ A pane shows its line after the agent's next reply there.
 
 ### shepherdr-status
 
-Click the cup after the gauges to pick **On** (stay awake),
-**Agent** (stay awake while an agent on this computer is working) or **Off**
-(sleep as usual). The cup turns yellow while it keeps the computer awake. It
-holds a 90-second lock (`caffeinate -i` on macOS, `systemd-inhibit` on Linux)
-and renews it every minute, so when Herdr quits the computer sleeps again
-within a minute and a half. It stops idle sleep only: closing a MacBook's lid
+Click the cup next to the machine's name to pick **On** (stay awake),
+**Agent** (stay awake while an agent on that machine is working) or **Off**
+(sleep as usual). Each machine has its own setting, which holds whichever space
+is shown. The cup turns yellow while it keeps the machine awake. It holds a
+90-second lock there (`caffeinate -i` on macOS, `systemd-inhibit` on Linux) and
+renews it every minute, so after **Off**, or when Herdr quits, the machine sleeps
+again within a minute and a half. It stops idle sleep only: closing a MacBook's lid
 still sleeps it, unless it's on power with an external display.
 
 ### shepherdr-toast
