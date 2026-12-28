@@ -3,7 +3,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { exec, spaces, agents, theme, checking, props, shared, setShared, openOverlay, closeOverlay } from "herdr";
 
 // Herdr's workspace-status, reworked: the machine the shown space is on, its
-// CPU, RAM and GPU use (in the shepherdr-limits mod's bars), the branch, and how many
+// CPU, RAM, GPU and disk use (in the shepherdr-limits mod's bars), the branch, and how many
 // agents need you (only when some do). After the gauges, a cup that keeps this
 // computer awake (see below).
 // Other machines are read through herdr-core, so they need nothing installed.
@@ -14,10 +14,12 @@ import { exec, spaces, agents, theme, checking, props, shared, setShared, openOv
 // Linux:
 // - CPU: /proc/stat over one second. RAM: MemTotal - MemAvailable.
 // - GPU: amdgpu's gpu_busy_percent, else nvidia-smi; no bar without either.
+// Both: the disk the home folder is on (`df`), counting as used all that isn't
+// available: macOS volumes share one pool, and df's Used is only that volume's.
 
 const EVERY_MS = { local: 5_000, remote: 10_000 };
 
-// Prints one JSON line: {"cpu":41.2,"gpu":5,"used":14000000000,"total":17179869184,"swap":"1023.50M"}
+// Prints one JSON line: {"cpu":41.2,"gpu":5,"used":14000000000,"total":17179869184,"diskFree":336748953600,"diskTotal":494332366848,"swap":"1023.50M"}
 const SCRIPT = `
 if [ "$(uname)" = Darwin ]; then
   cpu=$(top -l 2 -n 0 -s 1 | awk '/CPU usage/ { idle = $7 } END { sub("%", "", idle); print 100 - idle }')
@@ -40,7 +42,9 @@ else
   total=$((MemTotal * 1024)); used=$(((MemTotal - MemAvailable) * 1024))
   swap="$(((SwapTotal - SwapFree) / 1024)).00M"
 fi
-printf '{"cpu":%s,"gpu":%s,"used":%s,"total":%s,"swap":"%s"}\\n' "\${cpu:-null}" "\${gpu:-null}" "\${used:-null}" "\${total:-null}" "$swap"`;
+diskFree=$(df -kP "$HOME" | awk 'NR == 2 { printf "%.0f", $4 * 1024 }')
+diskTotal=$(df -kP "$HOME" | awk 'NR == 2 { printf "%.0f", $2 * 1024 }')
+printf '{"cpu":%s,"gpu":%s,"used":%s,"total":%s,"diskFree":%s,"diskTotal":%s,"swap":"%s"}\\n' "\${cpu:-null}" "\${gpu:-null}" "\${used:-null}" "\${total:-null}" "\${diskFree:-null}" "\${diskTotal:-null}" "$swap"`;
 
 // Keep awake: always (On), while an agent on this computer is working (Agent),
 // or never (Off, the system's own sleep). It holds a 90-second lock and renews
@@ -67,6 +71,7 @@ const awakeMode = () => (MODES.some((m) => m.id === shared("awake.mode")) ? shar
 const workingHere = () => agents().filter((a) => a.status === "working" && !a.pane.includes("/")).length;
 
 const gb = (bytes) => (bytes / 1024 ** 3).toFixed(1);
+const diskGb = (bytes) => Math.round(bytes / 1e9); // decimal, as Finder and disk makers count
 const shownMachine = () => spaces().find((s) => s.active)?.machine ?? null;
 
 export default class Status extends View {
@@ -208,11 +213,13 @@ export default class Status extends View {
     };
 
     const ram = s && s.used && s.total ? (100 * s.used) / s.total : null;
+    const disk = s?.diskTotal ? 100 * (1 - s.diskFree / s.diskTotal) : null;
     const swapMb = s ? parseFloat(s.swap) || 0 : 0; // megabytes, e.g. "7699.69M"
     const gauges = s ? [
       gauge("CPU", s.cpu, `CPU ${Math.round(s.cpu)}% busy across all cores${where}`),
       gauge("RAM", ram, `RAM ${gb(s.used)} of ${gb(s.total)} GB used${where}${swapMb > 0 ? `, ${(swapMb / 1024).toFixed(1)} GB swapped out` : ""}`),
       gauge("GPU", s.gpu, `GPU ${s.gpu}% busy${where}`),
+      gauge("Disk", disk, `Disk: ${diskGb(s.diskFree)} GB free of ${diskGb(s.diskTotal)} GB${where}`),
     ].filter(Boolean) : [];
 
     const needs = agents().filter((a) => a.status === "blocked").length;
