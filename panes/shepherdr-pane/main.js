@@ -10,9 +10,10 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { panes, props, run, theme, home, appHome, layout, readTextFile, watchFolder, checking, exec, hc } from "herdr";
+import { agents, shared, panes, props, run, theme, home, appHome, layout, readTextFile, watchFolder, checking, exec, hc } from "herdr";
 import { CodexSession, codexLeft } from "./codex.js";
-import { contextLevel, contextLimit } from "./context.js";
+import { AutoCompact, compacts } from "./compact.js";
+import { contextLevel, contextLimit, sweetSpot } from "./context.js";
 
 // Match the first visible tab frame, including the active child of a stack.
 function paneFrame(node) {
@@ -58,8 +59,12 @@ const GREEN = "#4ec27a", YELLOW = "#e8c547", ORANGE = "#f2903d", RED = "#f05252"
 // More effort, redder.
 const EFFORT = { low: GREEN, medium: YELLOW, high: ORANGE, xhigh: "#f26a45", max: RED };
 
-// The % is the window left, and the line on the bar is where the agent compacts
-// the conversation. The color is how urgent it is to compact, by how far past
+// The minutes after an answer that an agent past its model's sweet spot gets
+// /compact, 0 for never. The shepherdr-limits bar has the switch.
+const compactMinutes = () => shared("compact.minutes") ?? 5;
+
+// The % is the window left, and the line on the bar is where the conversation gets
+// compacted: past the sweet spot, or by the agent itself when that's off. The color is how urgent it is to compact, by how far past
 // the model's sweet spot it is.
 const CONTEXT_TONES = [GREEN, YELLOW, ORANGE, RED];
 const TRACK = 44;
@@ -73,7 +78,20 @@ export default class Pane extends View {
     this.agentInfo = null;
     if (checking()) return;
     this.read(cx);
-    cx.timer.every(2000, (cx) => this.read(cx));
+    cx.timer.every(2000, (cx) => { this.read(cx); this.compact(cx); });
+  }
+
+  // Compacts the agent's conversation a while after it finishes an answer.
+  compact(cx) {
+    const p = this.owner, info = this.agentInfo;
+    if (!p?.terminal || !compacts(p.app)) return;
+    p.compact ??= new AutoCompact(p.app, p.terminal, { hc, sleep: (ms) => cx.sleep(ms) });
+    const a = agents().find((x) => x.pane === props()?.pane);
+    if (!a) return;
+    const since = a.status === "done" || a.status === "idle" ? a.since : null;
+    const due = info?.tokens >= sweetSpot(info?.model);
+    cx.spawn(() => p.compact.tick({ since, minutes: compactMinutes(), due })
+      .catch((e) => console.log(`compact: ${p.terminal}: ${e}`)));
   }
 
   me() {
@@ -145,13 +163,14 @@ export default class Pane extends View {
       .child(svg(`mods/shepherdr-pane/${icon}.svg`).size(14));
   }
 
-  // Model, effort, the context left (a bar that empties, with a line where the
-  // agent compacts, the % and the tokens used), then the account.
+  // Model, effort, the context left (a bar that empties, with a line where it
+  // gets compacted, the % and the tokens used), then the account.
   info(t, p) {
     const c = this.agentInfo;
     if (!c || p.app !== this.owner.app || p.terminal !== this.owner.terminal) return null;
     const tokens = typeof c.tokens === "number" ? c.tokens : null;
     const limit = c.window ? contextLimit(p.app, c) : null;
+    const line = compactMinutes() && compacts(p.app) ? Math.min(sweetSpot(c.model), limit) : limit;
     const leftAt = (n) => this.owner.codex ? codexLeft(n, c.window) : Math.max(0, Math.round(100 * (1 - n / c.window)));
     const left = tokens == null || !limit ? null : leftAt(tokens);
     const color = left == null ? null : CONTEXT_TONES[contextLevel(c.model, tokens, limit)];
@@ -164,8 +183,8 @@ export default class Pane extends View {
       .when(left != null, (el) => el.child(h_flex().gap(6).items_center()
         .child(div().w(TRACK).h(5).relative().rounded(3).bg(t.border)
           .child(div().h_full().rounded(3).bg(color).w(`${Math.max(4, left)}%`))
-          .when(limit < c.window, (bar) => bar.child(div().absolute().top(-3).h(11).w(2).rounded(1).bg(t.foreground)
-            .left(TRACK * leftAt(limit) / 100))))
+          .when(line < c.window, (bar) => bar.child(div().absolute().top(-3).h(11).w(2).rounded(1).bg(t.foreground)
+            .left(TRACK * leftAt(line) / 100))))
         .child(div().text_color(color).child(`${left}%`))
         .child(div().text_color(t.dim).child(`context · ${fmt(tokens)}`))))
       .when(Boolean(account), (el) => el.child(div().px(7).h(18).flex().items_center().rounded(9).bg(`${tint}26`)

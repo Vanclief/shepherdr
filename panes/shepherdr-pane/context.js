@@ -15,14 +15,14 @@ const SWEET_SPOTS = [
 ];
 const OTHER_SWEET_SPOT = 100_000;
 
-// Tokens where the agent compacts with its default settings. Codex isn't here:
-// codex.js reads its limit from config.toml.
-// grug: fixed numbers, so a window changed with /autocompact or
+// Tokens where the agent compacts by itself, even in the middle of a task, with my
+// settings (see the README). Codex isn't here: codex.js reads its limit from config.toml.
+// grug: fixed numbers, so another window set with /autocompact or
 // AGY_CLI_AUTO_COMPACT_OVERRIDE isn't seen. Save it in statusline.sh if either
 // agent starts to report it.
 const COMPACTS_AT = {
-  "claude-code": 367_000, // code.claude.com/docs/en/model-config, "auto"
-  antigravity: 512_000, // measured by users, antigravity-cli issues 1586 and 1812
+  "claude-code": 217_000, // a 250k window, less the 33k Claude Code keeps free
+  antigravity: 150_000,
 };
 
 export const sweetSpot = (model) => SWEET_SPOTS.find(([name]) => name.test(model ?? ""))?.[1] ?? OTHER_SWEET_SPOT;

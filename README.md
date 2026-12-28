@@ -14,7 +14,7 @@ agents at once.
 | [`shepherdr-spotify`](#shepherdr-spotify) | side panel | Build playlists as moods: pick one, find songs like it, add or remove each with one click. A compact player on top (play/pause/skip, volume, where it plays). Agents can play, search and make playlists through [`shepherdr-mcp`](#shepherdr-mcp). |
 | [`shepherdr-browsers`](#shepherdr-browsers) | side panel | The [browser-harness](https://github.com/browser-use/browser-harness) daemons running on this computer: which have a browser, the page each is on, and which are up with no browser left. Stop any of them with one click. |
 | [`shepherdr-tabs`](#shepherdr-tabs) | tab bar | Herdr's tab bar with a **Panels** menu (PRs, Usage, Spotify, Browsers) next to Files and Changes. |
-| [`shepherdr-limits`](#shepherdr-limits) | status bar | Plan limits for Claude Code, Antigravity and Codex: bars that turn yellow, orange and red, and the time until each window resets. Shows the focused agent's; click for every provider and account. |
+| [`shepherdr-limits`](#shepherdr-limits) | status bar | Plan limits for Claude Code, Antigravity and Codex: bars that turn yellow, orange and red, and the time until each window resets. Shows the focused agent's; click for every provider and account. Has the [auto-compact](#auto-compact) switch. |
 | [`shepherdr-status`](#shepherdr-status) | status bar | The machine the shown space is on, with its CPU, RAM, GPU and disk use (macOS or Linux, nothing to install there), a cup that keeps it awake, the branch, and how many agents need you. |
 | [`shepherdr-toast`](#shepherdr-toast) | notifications | Notifications that lead with the conversation's title, then the machine and space, then the agent. |
 | `shepherdr-agents` | sidebar | Herdr's Agents panel, in grouped or priority views. |
@@ -264,6 +264,8 @@ Code pane and it shows that pane's account (this needs the status line line
 from [`shepherdr-pane`](#shepherdr-pane)). A pick from the menu holds until you focus another
 Claude pane.
 
+The pill at the end is the [auto-compact](#auto-compact) switch.
+
 - **Claude:** `claude-usage.sh [config-dir]` asks Claude Code for its usage
   (the `/usage` data, Fable included). No prompt is sent and no tokens are spent.
   Accounts: `~/.claude` plus every `~/.claude-<name>` with a login.
@@ -282,7 +284,8 @@ The pane bar, with the agent's model, effort (green for low up to red for
 max) and context left on the right, plus the account for Claude Code. It works
 for Claude Code, Antigravity, pi and Codex, here or on another machine. The %
 is the window left, and the bar empties with it. The small line on the bar is
-where the agent compacts the conversation. The color is how urgent it
+where [auto-compact](#auto-compact) starts, or, when that's disabled and for pi, where the
+agent compacts by itself. The color is how urgent it
 is to compact: green in the model's sweet spot, yellow past it, orange at one
 and a half times and red at twice it, or when the agent is about to compact by
 itself (90% of the way). Those steps are a judgment, not a benchmark. Both tables are in
@@ -301,12 +304,28 @@ sweet spots are estimates from older ones: the state tracking scores of
 | Agent | Compacts at | Source |
 | --- | --- | --- |
 | Codex | `model_auto_compact_token_limit` | its `config.toml`; the window when it isn't set |
-| Claude Code | 367k | [its docs](https://code.claude.com/docs/en/model-config), for `auto` on models with a 1M window |
-| Antigravity | 512k | [measured by users](https://github.com/google-antigravity/antigravity-cli/issues/1812); Google sets it on its servers and can change it |
+| Claude Code | 217k | an estimate for `"autoCompactWindow": 250000` in its `settings.json`: [its docs](https://code.claude.com/docs/en/model-config) put it 33k below the window. 367k without the setting |
+| Antigravity | 150k | `AGY_CLI_AUTO_COMPACT_OVERRIDE=150K` in the shell. About 512k without it, [measured by users](https://github.com/google-antigravity/antigravity-cli/issues/1812) |
 | pi | the window | |
 
-A Claude Code window set with `/autocompact`, or `AGY_CLI_AUTO_COMPACT_OVERRIDE`
-for Antigravity, isn't seen.
+The bar doesn't read those two settings: with other values, change the numbers in
+`context.js`.
+
+#### Auto-compact
+
+Agents compact by themselves only when they're nearly full, often in the middle of a
+task. So when Claude Code, Codex or Antigravity finishes an answer with its context past
+the model's sweet spot, the pane bar sends it `/compact` 5 minutes later. Answer before
+then and it keeps the whole conversation. The pill at the end of the
+[`shepherdr-limits`](#shepherdr-limits) bar sets it to **1 Min**, **5 Min** or
+**Disabled**, for every agent, here or on another machine.
+
+- It types the command, and presses Enter only if that's all the input holds. A message
+  you left half-written stays, and the agent isn't compacted until the input is empty.
+- An agent with background work still running counts as working.
+- Only answers that finish while it's on count: not those from before Herdr started, nor
+  in a tab you haven't opened since.
+- The compaction is a turn of its own, so Herdr says the agent finished once more.
 
 Claude Code, Antigravity and pi write `~/.cache/herdr-agents/<terminal>.json`
 on the machine they run on. The bar reads Codex's own log directly.

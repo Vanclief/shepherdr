@@ -24,6 +24,17 @@ const PAD = 14; // the root's px
 const MENU_CLOSED = "limits.menu.closed"; // shared: when the menu last closed
 const CLAUDE_MS = 5 * 60_000;
 
+// The auto-compact switch, at the bar's end: how long after an agent's answer the
+// shepherdr-pane bar compacts its conversation, once it's past the model's sweet spot.
+const COMPACT = [
+  { minutes: 1, label: "1 Min", about: "Compact 1 minute after an answer" },
+  { minutes: 5, label: "5 Min", about: "Compact 5 minutes after an answer" },
+  { minutes: 0, label: "Disabled", about: "Only when the agent does it by itself" },
+];
+const ROSE = "#d98aa8"; // the switch while it's on
+const COMPACT_MENU_CLOSED = "compact.menu.closed"; // shared: when its menu last closed
+const compactMinutes = () => shared("compact.minutes") ?? 5; // as in shepherdr-pane
+
 // One line per Codex home: "<home>\t<event>". Newest rollouts first; the
 // first one carrying a rate_limits object wins.
 const CODEX_SCRIPT = `
@@ -206,7 +217,7 @@ const shownKey = (kind) => shared(`limits.account.${kind}`) ?? "";
 
 export default class Limits extends View {
   init(_props, cx) {
-    if (props()?.menu) return; // the account menu draws what it was handed
+    if (props()?.menu || props()?.compact) return; // the menus draw what they were handed
     // claude/codex: Map of account dir ("" = default home) -> reading.
     this.providers = { claude: new Map(), codex: new Map(), agy: null };
     cx.timer.every(FILES_MS, (cx) => this.refreshFiles(cx));
@@ -338,6 +349,7 @@ export default class Limits extends View {
     const t = theme();
     const menu = props()?.menu;
     if (menu) return this.accountMenu(t, menu);
+    if (props()?.compact) return this.compactMenu(t);
 
     const groups = Object.values(KINDS).map((kind) => {
       const accounts = this.accountsOf(t, kind);
@@ -347,8 +359,7 @@ export default class Limits extends View {
     this.kind = focusedKind() ?? this.kind ?? groups[0]?.kind;
     const group = groups.find((g) => g.kind === this.kind);
 
-    const content = h_flex().id("content").flex_none().gap(9).items_center()
-      .on_size_change((size) => this.fit(size.width));
+    const content = h_flex().id("content").flex_none().gap(9).items_center();
     if (group) {
       const { accounts, shown } = group;
       content.child(h_flex().gap(4).items_center()
@@ -362,38 +373,87 @@ export default class Limits extends View {
     if (groups.length) {
       content.px(6).h(20).rounded(5).cursor_pointer().hover((el) => el.bg(t.hover))
         .on_mouse_down("left", (event) => { this.press = { at: Date.now(), bounds: event.bounds }; })
-        .on_click(() => { if (!this.pressClosedMenu()) this.openMenu(groups); })
+        .on_click(() => { if (!this.pressClosedMenu(MENU_CLOSED)) this.openAccountMenu(groups); })
         .child(svg("mods/workspace-chrome/chevron-down.svg").size(11).text_color(t.dim));
     }
     return h_flex().id("root").size_full().px(PAD).items_center().justify_end()
       .bg(t.chrome).border_t(1).border_color(t.border).text_size(11.8)
-      .child(content);
+      .child(h_flex().id("fit").flex_none().gap(6).items_center()
+        .on_size_change((size) => this.fit(size.width))
+        .child(content)
+        .child(this.compactPill(t)));
   }
 
-  // The menu notes when it closes, for pressClosedMenu.
+  // The auto-compact switch, in a pill of its color while it's on.
+  compactPill(t) {
+    const minutes = compactMinutes(), on = minutes > 0;
+    const tip = on ? `Agents past their sweet spot get /compact ${minutes} min after an answer` : "Auto-compact after an answer is off";
+    return h_flex().id("compact").gap(5).px(7).h(20).rounded(10).items_center().cursor_pointer()
+      .when(on, (el) => el.bg(`${ROSE}1f`)).text_color(on ? ROSE : t.muted)
+      .hover((el) => el.bg(on ? `${ROSE}33` : t.hover))
+      .tooltip(tip)
+      .on_mouse_down("left", (event) => { this.press = { at: Date.now(), bounds: event.bounds }; })
+      .on_click(() => { if (!this.pressClosedMenu(COMPACT_MENU_CLOSED)) this.openMenu({ compact: true }, 300, 206); })
+      .child(svg("mods/shepherdr-limits/compact.svg").size(13))
+      .child(on ? `${minutes} Min` : "Off");
+  }
+
+  // A menu notes when it closes, for pressClosedMenu.
   async close() {
     if (props()?.menu) setShared(MENU_CLOSED, Date.now());
+    if (props()?.compact) setShared(COMPACT_MENU_CLOSED, Date.now());
   }
 
   // Whether the press of this click closed the open menu (Herdr closes a popup on
   // any press outside it): then the click is done, and doesn't open it again. The
   // 100 ms are for the menu closing just before the bar hears of the press.
-  pressClosedMenu() {
-    return this.press != null && (shared(MENU_CLOSED) ?? 0) >= this.press.at - 100;
+  pressClosedMenu(closed) {
+    return this.press != null && (shared(closed) ?? 0) >= this.press.at - 100;
   }
 
-  // Opens the menu right above the bar, their right edges in line, so the bar
-  // stays in view.
-  openMenu(groups) {
+  openAccountMenu(groups) {
     const accounts = groups.flatMap((g) => g.accounts);
     const windows = accounts.reduce((n, a) => n + windowCount(a.provider), 0);
-    const width = 380, height = 10 + groups.length * 26 + accounts.length * ACCOUNT + windows * ROW;
+    const height = 10 + groups.length * 26 + accounts.length * ACCOUNT + windows * ROW;
+    this.openMenu({ menu: groups.map((g) => ({ kind: g.kind, current: g.shown.key, accounts: g.accounts })) }, 380, height);
+  }
+
+  // Opens a menu right above what was clicked, their right edges in line, so the
+  // bar stays in view.
+  openMenu(menu, width, height) {
     const zoom = Number(settings().zoom) || 1, b = this.press?.bounds; // a click has no position itself
     openOverlay({
       mod: "shepherdr-limits", kind: "popup", width, height,
       at: b ? { x: b.x + b.width - width * zoom, y: b.y - height * zoom - 10 } : "pointer",
-      props: { menu: groups.map((g) => ({ kind: g.kind, current: g.shown.key, accounts: g.accounts })) },
+      props: menu,
     });
+  }
+
+  // The auto-compact menu: each choice, the current one checked (as the cup's menu
+  // in shepherdr-status).
+  compactMenu(t) {
+    return v_flex().size_full().p(6).gap(2).bg(t.popover)
+      .child(h_flex().px(8).pt(4).pb(6).items_center().text_size(11).font_medium().text_color(t.dim)
+        .child("Compact agents past their sweet spot"))
+      .children(COMPACT.map(({ minutes, label, about }) => {
+        const current = minutes === compactMinutes();
+        const tint = minutes ? ROSE : t.muted;
+        return h_flex()
+          .id(`compact-${minutes}`).h(50).px(8).gap(10).items_center().rounded(8).cursor_pointer()
+          .when(current, (el) => el.bg(t.selected))
+          .hover((el) => el.bg(t.hover))
+          .on_click(() => {
+            setShared("compact.minutes", minutes);
+            closeOverlay(props().overlay);
+          })
+          .child(div().size(30).flex_none().flex().items_center().justify_center().rounded(7)
+            .bg(`${tint}1f`).text_color(tint)
+            .child(svg("mods/shepherdr-limits/compact.svg").size(15)))
+          .child(v_flex().flex_1().min_w(0).gap(1)
+            .child(div().text_size(12.8).font_medium().text_color(t.foreground).child(label))
+            .child(div().text_size(11.2).truncate().text_color(t.dim).child(about)))
+          .when(current, (el) => el.child(svg("mods/workspace-chrome/check.svg").size(13).flex_none().text_color(t.foreground)));
+      }));
   }
 
   // The popup the bar opens: every provider's accounts, each with its plan and
